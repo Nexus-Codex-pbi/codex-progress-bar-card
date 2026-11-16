@@ -19,6 +19,9 @@
            unchanged and sits inside the content padding (added, never replaced)
   P08      pane: the card shows in list, grid and empty state with four 0..64 NumUpDowns named from the resource
            strings, and capabilities mirror it with displayName on every property
+  P09  T3  layout reads the content box, not the card: a padded render at W x H lays its content out exactly
+           as a default render whose content box is the same size (W - left - right + 24, H - top - bottom
+           + 16), at widths either side of the list compact-row and grid auto-column thresholds
 
 Rendered cases mount the real bundle (node tests/build.cjs) in tests/host.js. P01 builds main
 (git archive PAD_BASE) once into $PBC_OUT/pad-base-out with this harness's build.cjs.
@@ -621,6 +624,45 @@ def p08(rig):
             bad.append(f'{label}: slices {got}')
     check(not bad, f'{len(bad)} problems: {bad[:4]}')
     return 'card present in list, grid and empty state, names resolved from resource keys, values 8/12/8/12, validators 0..64'
+
+
+# ─── P09 (T3, layout arithmetic) ────────────────────────────────────
+
+CONTENT_DOM = """() => Array.from(document.querySelector('.progress-bar-card-container').children)
+  .filter(e => !e.classList.contains('codex-card-signature')).map(e => e.outerHTML).join('\\n')"""
+
+
+@case('P09', 'T3: a padded card lays out exactly like a default card with the same content box (list/grid thresholds)')
+def p09(rig):
+    fx = render.load_fixtures()
+    configs = {
+        'list': (fx['list'], {}),
+        'list-axis-titles': (fx['fixed-explicit'], {'axisSettings': {'showAxisTitles': True, 'xAxisTitle': 'Share of target', 'yAxisTitle': 'Region'}}),
+        'grid-auto': ({'rows': tall_rows(9)}, {'barSettings': {'layout': 'grid'}}),
+        'quantised': (fx['quantised'], {}),
+    }
+    # list compact rows flip near a 300 px card and grid auto columns at multiples of 350 px of
+    # content; each padded width sits on both sides of those within the 40 px a constant would miss
+    widths = (320, 340, 360, 380, 700, 720, 740, 760, 1060, 1090)
+    paddings = ({s: 32 for s in SIDES}, {s: 0 for s in SIDES}, {'top': 4, 'right': 40, 'bottom': 20, 'left': 6})
+    bad, n = [], 0
+    for cname, (fixture, objects) in configs.items():
+        extra = {k: fixture[k] for k in ('segment', 'formats', 'noDataView') if k in fixture}
+        base_objects = render.deep_merge(fixture.get('objects', {}), objects)
+        for w in widths:
+            for p in paddings:
+                h = 520
+                rig.mount(fixture['rows'], render.deep_merge(base_objects, pad(**p)), 'light', (w, h), **extra)
+                check(rig.geom()['pad'] == p, f'{cname} {w}: padding {p} not applied as asked (yielded?)')
+                padded = rig.page.evaluate(CONTENT_DOM)
+                w2, h2 = w - p['left'] - p['right'] + 24, h - p['top'] - p['bottom'] + 16
+                rig.mount(fixture['rows'], base_objects, 'light', (w2, h2), **extra)
+                same_box = rig.page.evaluate(CONTENT_DOM)
+                n += 1
+                if padded != same_box:
+                    bad.append(f'{cname} {w}x{h} pad {p}: content DOM differs from the default render at {w2}x{h2}')
+    check(not bad, f'{len(bad)} problems: {bad[:4]}')
+    return f'{n} padded renders == the default render with the same content box ({len(configs)} configs x {len(widths)} widths x {len(paddings)} paddings)'
 
 
 def main():

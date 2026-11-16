@@ -43,7 +43,7 @@ APPLY='this.container.style.padding = `${pad.top}px ${pad.right}px ${pad.bottom}
 mutate t2-left-right-swapped $V "$APPLY" 'this.container.style.padding = `${pad.top}px ${pad.left}px ${pad.bottom}px ${pad.right}px`;' P02
 mutate t2-bottom-dropped $V "$APPLY" 'this.container.style.padding = `${pad.top}px ${pad.right}px 0px ${pad.left}px`;' P02
 # T3: layout arithmetic keeps today's constants, so content is sized for a box the padding no longer leaves
-mutate t3-width-ignores-padding $V 'const availableWidth = Math.max(0, this.container.clientWidth - (this.pad.left + this.pad.right) - yGutter);' 'const availableWidth = Math.max(0, this.container.clientWidth - 24 - yGutter);' P03
+mutate t3-width-ignores-padding $V 'const availableWidth = Math.max(0, this.container.clientWidth - (this.pad.left + this.pad.right) - yGutter);' 'const availableWidth = Math.max(0, this.container.clientWidth - 24 - yGutter);' P09
 # T4: the padding lands outside the content container (on the root, or as a margin that uncovers the root)
 mutate t4-padding-on-root $V "$APPLY" 'this.target.style.padding = `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px`;' P04
 mutate t4-margin-not-padding $V "$APPLY" 'this.container.style.margin = `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px`;' P04

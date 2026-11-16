@@ -19,8 +19,8 @@ bash tests/control.sh             # THE CONTROL: legacy baseline vs contentPaddi
 bash tests/mutation_check.sh      # can the baseline fail? positive control + three source mutations
 node tests/schema_check.cjs       # capabilities.json vs main: objects only added, the rest deep-equal, ajv valid
 python3 tests/overlap_check.py    # padding 0/8/32: no overlapping text, nothing clipped or cut, no negative/NaN geometry
-python3 tests/padding_tests.py    # the 8 named Content padding cases (P01-P08, T1-T7 + pane)
-bash tests/padding_mutations.sh   # deliberate padding defects that P02-P06 must catch (P05/P06 also call src/padding.ts via tests/padding_pure.cjs)
+python3 tests/padding_tests.py    # the 9 named Content padding cases (P01-P09, T1-T7 + pane + content-box layout)
+bash tests/padding_mutations.sh   # deliberate padding defects that P02-P06 and P09 must catch (P05/P06 also call src/padding.ts via tests/padding_pure.cjs)
 python3 tests/padding_render.py --out DIR   # captures: 3 modes x light/dark/hc x narrow/wide x padding default/0/32
 bash tests/package_check.sh       # pbiviz package in a SCRATCH COPY (git archive HEAD); working-tree dist untouched
 rm -rf tests/__pycache__
