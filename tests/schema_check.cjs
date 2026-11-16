@@ -1,4 +1,4 @@
-// P2: capabilities.json against main. Roles count, mappings deep-equal, objects +2 exactly, every
+// P2: capabilities.json against main. Roles count, mappings deep-equal, objects only added (here: contentPadding), every
 // pre-existing object deep-equal, every non-objects top-level key deep-equal; then ajv against the
 // installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
 const { execSync } = require('child_process');

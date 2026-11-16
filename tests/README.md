@@ -1,0 +1,82 @@
+# Progress Bar Card test harness
+
+Adapted from the pbiNowVsThen harness (branch `feat/comet-styles`); nothing is imported from it.
+
+Everything here sits outside the product bundle: `tsconfig.json` has one compile root (`src/visual.ts`),
+nothing in `src/` imports from `tests/`, and `tests/package_check.sh` greps the unzipped `.pbiviz` for the
+sentinel planted in `host.js`. Bundles and receipts are written to `$PBC_OUT` (default
+`/tmp/pbc-padding-harness`), never into the repo: a re-run rewrites them, so they are run output, not source.
+
+Prerequisites already on the machine: Node, the global `powerbi-visuals-tools` (found with `npm root -g`),
+this repo's installed `node_modules`, Python Playwright, and Google Chrome at `/usr/bin/google-chrome`
+(override with `PBC_CHROME`). Nothing is installed by this harness.
+
+## Run
+
+```bash
+node tests/build.cjs              # bundle the current source (NOT a typecheck: run `npx tsc --noEmit -p tsconfig.json` too)
+bash tests/control.sh             # THE CONTROL: legacy baseline vs contentPadding absent / explicit default, then the pane vs main
+bash tests/mutation_check.sh      # can the baseline fail? positive control + three source mutations
+node tests/schema_check.cjs       # capabilities.json vs main: objects only added, the rest deep-equal, ajv valid
+python3 tests/overlap_check.py    # padding 0/8/32: no overlapping text, nothing clipped or cut, no negative/NaN geometry
+python3 tests/padding_tests.py    # the 8 named Content padding cases (P01-P08, T1-T7 + pane)
+bash tests/padding_mutations.sh   # deliberate padding defects that P02-P06 must catch (P05/P06 also call src/padding.ts via tests/padding_pure.cjs)
+python3 tests/padding_render.py --out DIR   # captures: 3 modes x light/dark/hc x narrow/wide x padding default/0/32
+bash tests/package_check.sh       # pbiviz package in a SCRATCH COPY (git archive HEAD); working-tree dist untouched
+rm -rf tests/__pycache__
+```
+
+## The legacy baseline (`tests/baselines/`)
+
+70 cases rendered from UNCHANGED `main` (commit in `manifest.json`): fourteen fixtures in `fixtures.json`
+x light and dark x narrow (360x520) and wide (1024x560), plus high contrast at wide. The fixtures hold:
+List and Grid layouts, quantised mode, fixed colour with explicit saved bar/value/title/axis-title settings,
+the category-less fallback, optional Label and Sort Order, custom Goal and Limit thresholds, the 1180.2.4
+battery on Current and on Max, extreme finite values (1e308, MAX_VALUE, 1e-300), Category+Current with no
+Max (renders the empty state on main), no data, and two Current columns. `dom/*.txt` is the normalised DOM,
+`png/*.png` the screenshot.
+
+Two consecutive renders of unchanged source gave identical DOM and identical PNG bytes (70/70), so the PNGs
+are control (`pngsAreControl: true`), not just evidence. Rendering uses `reduced_motion: reduce`,
+`device_scale_factor=1`, the real `stringResources/en-US/resources.resjson` strings, and a settle rule:
+licence resolved, `document.getAnimations()` empty, two animation frames, then 150 ms.
+
+Never re-bless the baseline. If the control moves, that is a finding.
+
+## Normalisation (`normalize.js`)
+
+The page subtree under `#host` is serialised depth-first, one line per element: indentation, lower-case tag,
+attributes sorted by name, then trimmed non-empty text nodes. The ONLY transformation is that decimal
+literals inside attribute values are rounded to 2 decimal places. Nothing is removed. The half-pixel
+`track.style.height` mutation in `mutation_check.sh` proves a 0.5 px geometry move survives it. CSS from
+`style/visual.less` is invisible to the DOM text; the PNG comparison is the backstop.
+
+## Mock host (`host.js`)
+
+* `createSelectionIdBuilder` records the category index handed to `withCategory(column, index)` and returns
+  an identity whose key is `cat:<index>`; `withMeasure` gives `measure:<queryName>`. `config.constantIdentity`
+  makes every identity the same key, for the negative control only.
+* `selectCalls` records `{keys, isArray, multi}` so grouped (array) selection is visible.
+* Rows may carry `category2` (a second grouping column) and `current2` (a second Current column).
+* `fixtures.json` encodes `undefined`, `Infinity`, `NaN`, `MAX_VALUE`, `false` and `true` as tagged strings
+  (`@@undef`, `@@Inf`, `@@NaN`, `@@MAX`, `@@false`, `@@true`).
+* `config.segment` adds `metadata.segment` (the host's more-data marker); `config.licencePlans` /
+  `config.licenceReject` drive the licence gate, `config.noLicenseManager` removes the licence API (a host
+  older than it) and `config.licenceDelayMs` delays the plan answer.
+
+## Content padding (`contentPadding`, `tests/padding_tests.py`)
+
+The card insets the content container (`.progress-bar-card-container`), never `options.element`.
+Defaults 8/12/8/12 are the container's stylesheet padding on main, measured identical in list, grid and
+empty state at narrow and wide; at the defaults nothing is written inline, so the DOM is byte-identical
+to a report without the object. P01 compares against main `685abea` (built once into
+`$PBC_OUT/pad-base-out`).
+
+Starvation rule (`src/padding.ts`): per axis, padding at or under today's total (24 px across, 16 px
+down) is never touched; above it, when the content box would drop under min(120 x 60 px, today's
+content box at that size), both sides shrink by one factor (never below today's total; whole px, the
+first side rounds down, the second takes the rest). Odd persisted values: rounded, held to 0..64;
+missing, NaN, text, booleans and null mean "not set" (today's default for that side).
+
+`pane_check.py` excludes only `contentPadding-card` and prints a `PANE delta` line naming every card
+present here and absent on main, so the exclusion is shown to remove exactly that card.
