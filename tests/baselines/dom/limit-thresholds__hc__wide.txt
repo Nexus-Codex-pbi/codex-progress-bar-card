@@ -1,0 +1,109 @@
+<div id="host" style="width: 1024px; height: 560px;">
+  <div class="progress-bar-card-container layout-list" style="position: relative; background-color: rgb(0, 0, 0); --pbc-scrollbar: #ffffff;">
+    <div class="pbc-phead" style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; align-items: end; margin-bottom: 10px;">
+      <span style="font-size: 10px; font-weight: 700; letter-spacing: 0px; text-transform: uppercase; color: rgb(255, 255, 255); opacity: 1; text-align: right;">
+        "Segment"
+      <span>
+      <span style="font-size: 10px; font-weight: 700; letter-spacing: 0px; text-transform: uppercase; color: rgb(255, 255, 255); opacity: 1; text-align: right; padding-right: 10px; box-sizing: border-box;">
+        "Actual / target"
+    <div class="progress-rows" style="position: relative; min-width: 0px; flex-shrink: 0;">
+      <div style="position: absolute; inset: 0px 111px 0px 104px; pointer-events: none;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 0%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 16.67%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 33.33%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 50%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 66.67%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 83.33%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+        <div style="position: absolute; top: 0px; bottom: 0px; left: 100%; width: 1px; background: rgb(255, 255, 255); opacity: 1;">
+      <div aria-label="North: 840 / 1,000 kg, 84%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "North"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 70%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✕ 84%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "840 / 1,000 kg"
+      <div aria-label="South: 410 / 500 kg, 82%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "South"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 68.33%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✕ 82%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "410 / 500 kg"
+      <div aria-label="East: 1,320 / 1,200 kg, 110%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "East"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 83.33%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: 0px; bottom: 0px; width: 8.33%; border-radius: 0px 6px 6px 0px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✕ 110%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "1,320 / 1,200 kg"
+      <div aria-label="West: 95 / 400 kg, 24%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "West"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 19.79%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✓ 24%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "95 / 400 kg"
+      <div aria-label="Online: 2,210 / 2,400 kg, 92%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "Online"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 76.74%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✕ 92%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "2,210 / 2,400 kg"
+      <div aria-label="Retail: 455 / 500 kg, 91%" class="progress-row" role="button" style="color: rgb(255, 255, 255); display: flex; flex-direction: column; gap: 3px; min-height: 48px; min-width: 0px; font-size: 12px; border-color: rgb(255, 255, 255); background-color: rgb(0, 0, 0); cursor: pointer;" tabindex="0">
+        <div style="display: grid; grid-template-columns: 90px minmax(0px, 1fr) 97px; gap: 14px; min-width: 0px; align-items: center;">
+          <span class="progress-category" style="color: rgb(255, 255, 255); font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 700; font-style: normal; text-decoration: none; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            "Retail"
+          <div class="progress-track" style="position: relative; height: 12px; box-sizing: border-box; min-width: 0px; border-radius: 6px; background: rgb(0, 0, 0); border: 2px solid rgb(255, 255, 255);">
+            <div class="progress-fill" style="position: absolute; left: 0px; top: 0px; bottom: 0px; width: 75.83%; border-radius: 6px; min-width: 2px; background: rgb(255, 255, 255);">
+            <div style="position: absolute; left: 83.33%; top: -5px; bottom: -5px; width: 3px; border-radius: 2px; background: rgb(255, 255, 255);">
+          <div style="text-align: right; padding-right: 10px; box-sizing: border-box; min-width: 0px; overflow-wrap: anywhere;">
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; font-feature-settings: "tnum"; line-height: 1.2; color: rgb(255, 255, 255);">
+              "✕ 91%"
+            <div style="font-size: 12px; font-family: "Segoe UI", sans-serif; font-weight: 400; font-style: normal; text-decoration: none; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+              "455 / 500 kg"
+    <div style="position: relative; margin: 8px 111px 0px 104px; height: 16px; flex-shrink: 0;">
+      <span style="position: absolute; left: 0%; font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "0"
+      <span style="position: absolute; left: 16.67%; transform: translateX(-50%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "20"
+      <span style="position: absolute; left: 33.33%; transform: translateX(-50%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "40"
+      <span style="position: absolute; left: 50%; transform: translateX(-50%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "60"
+      <span style="position: absolute; left: 66.67%; transform: translateX(-50%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "80"
+      <span style="position: absolute; left: 83.33%; transform: translateX(-50%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "100"
+      <span style="position: absolute; left: 100%; transform: translateX(-100%); font-size: 10.5px; font-weight: 600; color: rgb(255, 255, 255); font-feature-settings: "tnum";">
+        "120"
+    <div style="text-align: center; margin: 2px 111px 0px 104px; font-size: 10.5px; font-weight: 700; letter-spacing: 0px; overflow-wrap: anywhere; color: rgb(255, 255, 255);">
+      "% OF TARGET"
+    <div class="codex-card-signature codex-card-signature-tl" style="position: absolute; pointer-events: none; background: none; border-width: 4px medium medium 4px; border-style: solid none none solid; border-color: rgb(255, 255, 255) currentcolor currentcolor rgb(255, 255, 255); border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 10px 0px 0px; top: 0px; left: 0px;">
+    <div class="codex-card-signature codex-card-signature-br" style="position: absolute; pointer-events: none; background: none; border-width: medium 4px 4px medium; border-style: none solid solid none; border-color: currentcolor rgb(255, 255, 255) rgb(255, 255, 255) currentcolor; border-image: none; width: 52px; height: 52px; opacity: 1; filter: none; border-radius: 0px 0px 10px; right: 0px; bottom: 0px;">
