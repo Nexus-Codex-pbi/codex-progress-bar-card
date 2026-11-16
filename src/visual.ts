@@ -39,6 +39,7 @@ import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
 import { formatModelNumber } from "./shared/numberFormat";
+import { Insets, PADDING_DEFAULTS, clampPadding, isDefaultPadding, yieldPadding } from "./padding";
 
 /** Parsed row data for a single progress bar */
 interface BarRow {
@@ -88,6 +89,8 @@ export class Visual implements IVisual {
     private host: IVisualHost;
     private events: IVisualEventService;
     private localizationManager: ILocalizationManager;
+    /** Content padding applied this render (after clamping and the starvation rule). */
+    private pad: Insets = { ...PADDING_DEFAULTS };
     private selectionManager: ISelectionManager;
     private tooltipService: ITooltipService;
     private isHighContrast: boolean = false;
@@ -148,11 +151,13 @@ export class Visual implements IVisual {
             if (this.lastUpdateOptions) this.update(this.lastUpdateOptions);
 
         }, "progress-bar-card");
-        this.formattingSettingsService = new FormattingSettingsService();
         this.target = options.element;
         this.host = options.host;
         this.events = options.host.eventService;
         this.localizationManager = options.host.createLocalizationManager();
+        // The localisation manager resolves pane displayNameKeys (Content padding card);
+        // cards without a key keep their literal displayName exactly as before.
+        this.formattingSettingsService = new FormattingSettingsService(this.localizationManager);
         this.selectionManager = options.host.createSelectionManager();
         this.tooltipService = options.host.tooltipService;
         this.colorPalette = options.host.colorPalette as ISandboxExtendedColorPalette;
@@ -279,6 +284,7 @@ export class Visual implements IVisual {
 
             this.releaseRowListeners();
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
+            this.applyContentPadding();
             // NOTE: the corner-bracket elements are re-appended at the very
             // end of this method (after title/rows/axis/axis-titles-wrap),
             // never here — makeCornerBrackets' own contract is "append
@@ -358,7 +364,7 @@ export class Visual implements IVisual {
             const axis = this.formattingSettings.axisSettingsCard;
             const values = this.formattingSettings.valueSettingsCard;
             const yGutter = axis.showAxisTitles.value && axis.yAxisTitle.value ? (values.fontSize.value || 12) + 8 : 0;
-            const availableWidth = Math.max(0, this.container.clientWidth - 24 - yGutter);
+            const availableWidth = Math.max(0, this.container.clientWidth - (this.pad.left + this.pad.right) - yGutter);
             const userCols = barSettings.gridColumns?.value ?? 0;
             const cols = layout === "grid" ? (userCols > 0
                 ? Math.min(6, Math.max(1, Math.round(userCols)))
@@ -502,6 +508,27 @@ export class Visual implements IVisual {
      *  (T-06-01 — same layer scope as the Background card, never
      *  conflated with per-row/per-bar colours). No-op (renders nothing)
      *  when Show Title is off or Title Text is empty (D-06). */
+    /** Content padding: the container's own inner padding (options.element keeps none,
+     *  cert 1180.2.5). Clamped per side (src/padding.ts), then the starvation rule yields
+     *  padding above today's total before the content box drops under its minimum. At
+     *  today's values nothing is written, so the stylesheet's 8px 12px stays in force and
+     *  the DOM is byte-identical to a report without the object. Runs with the container
+     *  emptied, so its inner size has no scrollbar in it. */
+    private applyContentPadding(): void {
+        const card = this.formattingSettings.contentPadding;
+        const requested: Insets = {
+            top: clampPadding(card.top.value, PADDING_DEFAULTS.top),
+            right: clampPadding(card.right.value, PADDING_DEFAULTS.right),
+            bottom: clampPadding(card.bottom.value, PADDING_DEFAULTS.bottom),
+            left: clampPadding(card.left.value, PADDING_DEFAULTS.left),
+        };
+        if (this.container.style.padding) this.container.style.removeProperty("padding");
+        const pad = isDefaultPadding(requested) ? requested
+            : yieldPadding(requested, this.container.clientWidth, this.container.clientHeight);
+        if (!isDefaultPadding(pad)) this.container.style.padding = `${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px`;
+        this.pad = pad;
+    }
+
     private renderTitle(): void {
         const t = this.formattingSettings.titleSettings;
         if (!t?.showTitle?.value || !t?.titleText?.value) return;

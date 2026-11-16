@@ -6,5 +6,10 @@
     "Visual_Field_CurrentValue": "Current Value",
     "Visual_Field_MaxValue": "Max Value",
     "Visual_EmptyState_And": "and",
-    "Visual_EmptyState_Suffix": "fields to display progress bars."
+    "Visual_EmptyState_Suffix": "fields to display progress bars.",
+    "ContentPadding_Card": "Content padding",
+    "ContentPadding_Top": "Top",
+    "ContentPadding_Right": "Right",
+    "ContentPadding_Bottom": "Bottom",
+    "ContentPadding_Left": "Left"
 }

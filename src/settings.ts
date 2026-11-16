@@ -15,6 +15,7 @@ import { TitleSettings } from "./shared/titleSettings";
 import { LicenceSettings } from "./shared/licenceSettings";
 import { alignSlice, alignSelfFor, textAlignFor, makeFontControl } from "./shared/textFormatting";
 import { CardSignatureSettings } from "./shared/cardSignatureSettings";
+import { PADDING_DEFAULTS, PADDING_MAX, PADDING_MIN } from "./padding";
 
 const ConstantOrRule = powerbi.VisualEnumerationInstanceKinds.ConstantOrRule;
 
@@ -375,6 +376,37 @@ class AxisSettingsCard extends FormattingSettingsCard {
 }
 
 /**
+ * Content padding Card: insets the card's content (list, grid and empty state). Defaults are today's
+ * spacing (src/padding.ts PADDING_DEFAULTS), so a saved report without the object renders
+ * unchanged. Display names come from the resource strings (ContentPadding_*); the literal
+ * displayName is the fallback when no localisation manager resolves the key.
+ */
+function paddingSide(name: "top" | "right" | "bottom" | "left", displayName: string, key: string): formattingSettings.NumUpDown {
+    return new formattingSettings.NumUpDown({
+        name,
+        displayName,
+        displayNameKey: key,
+        value: PADDING_DEFAULTS[name],
+        options: {
+            minValue: { type: powerbi.visuals.ValidatorType.Min, value: PADDING_MIN },
+            maxValue: { type: powerbi.visuals.ValidatorType.Max, value: PADDING_MAX },
+        }
+    });
+}
+
+class ContentPaddingCard extends FormattingSettingsCard {
+    top = paddingSide("top", "Top", "ContentPadding_Top");
+    right = paddingSide("right", "Right", "ContentPadding_Right");
+    bottom = paddingSide("bottom", "Bottom", "ContentPadding_Bottom");
+    left = paddingSide("left", "Left", "ContentPadding_Left");
+
+    name: string = "contentPadding";
+    displayName: string = "Content padding";
+    displayNameKey: string = "ContentPadding_Card";
+    slices: Array<FormattingSettingsSlice> = [this.top, this.right, this.bottom, this.left];
+}
+
+/**
  * Visual Formatting Settings Model
  */
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
@@ -411,8 +443,10 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     }
 
     licence = new LicenceSettings();
+    contentPadding = new ContentPaddingCard();
 
     cards = [this.titleSettings, this.barSettingsCard, this.zoneSettingsCard, this.valueSettingsCard, this.axisSettingsCard, this.background,
+        this.contentPadding,
         this.codexTheme,
         this.cardSignature,
         this.visualBorder,
