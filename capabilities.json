@@ -382,6 +382,13 @@
     "background": {
       "displayName": "Background",
       "properties": {
+        "show": {
+          "displayName": "Show Background",
+          "description": "Turn off only when the report theme background matches the page",
+          "type": {
+            "bool": true
+          }
+        },
         "backgroundColor": {
           "displayName": "Background Colour",
           "type": {

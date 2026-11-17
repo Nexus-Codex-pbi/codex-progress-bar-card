@@ -443,6 +443,26 @@ export class PbcCodexThemeSettings extends CodexThemeSettings {
 }
 
 /**
+ * Show Background (suite roll 261116-fxb): the shared Background card plus a top-level toggle, default on (today).
+ * Extended here so src/shared stays untouched. Off: the content container paints no Background fill and no Codex
+ * surface in any mode; text and chrome are judged against the host page the way Automatic judges them.
+ */
+export class PbcBackgroundSettings extends BackgroundSettings {
+    show = new formattingSettings.ToggleSwitch({
+        name: "show",
+        displayName: "Show Background",
+        description: "Turn off only when the report theme background matches the page",
+        value: true
+    });
+    topLevelSlice = this.show;
+
+    /** True only for an explicit boolean false (absent or a non-boolean keeps the fill, as today). */
+    fillOff(): boolean {
+        return this.show.value === false;
+    }
+}
+
+/**
  * Visual Formatting Settings Model
  */
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
@@ -453,7 +473,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     zoneSettingsCard = new ZoneSettingsCard();
     valueSettingsCard = new ValueSettingsCard();
     axisSettingsCard = new AxisSettingsCard();
-    background = new BackgroundSettings();
+    background = new PbcBackgroundSettings();
     codexTheme = new PbcCodexThemeSettings();
 
     constructor() {

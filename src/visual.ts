@@ -111,6 +111,11 @@ export class Visual implements IVisual {
     // card is never resolved twice, and every renderer sees the same
     // surface/glow budget.
     private codex: ResolvedCodexTheme | null = null;
+    /** Show Background (suite roll 261116-fxb). Off (and not high contrast): no fill and no Codex surface; inks and
+     *  chrome resolve as Automatic against the host page (`codex` above is then that Automatic resolution), and
+     *  `markTheme` keeps the forced mode's token set for the target tick. On: markTheme === the ink theme. */
+    private fillOff = false;
+    private markTheme: Theme = "light";
     private compactRows = false;
     private valuesWidth = 96;
     private trackWidth = 0;
@@ -219,9 +224,12 @@ export class Visual implements IVisual {
             const background = this.formattingSettings.background;
             const bgHex = background.backgroundColor.value?.value ?? "#ffffff";
             const bgTransparencyPct = background.transparency.value ?? 100;
+            // Show Background off (suite roll 261116-fxb): no fill at all, high contrast excepted (unchanged).
+            const fillOff = this.formattingSettings.background.fillOff() && !this.isHighContrast;
+            this.fillOff = fillOff;
             this.container.style.backgroundColor = this.isHighContrast
                 ? this.colorPalette.background.value
-                : toRgba(bgHex, bgTransparencyPct);
+                : fillOff ? "transparent" : toRgba(bgHex, bgTransparencyPct);
             this.container.style.setProperty("--pbc-scrollbar", this.isHighContrast ? this.colorPalette.foreground.value : "#cccccc");
             // Visual's own Border card (suite kit).
             applyBorder(this.container, this.formattingSettings.visualBorder, {
@@ -242,7 +250,11 @@ export class Visual implements IVisual {
             // report), and an untouched default still falls through to the
             // palette background exactly as before.
             const paletteBg = this.colorPalette?.background?.value || "#ffffff";
-            let visibleSurfaceHex = compositeOver(bgHex, bgTransparencyPct, paletteBg);
+            // Fill off: the viewer sees the host page, so Automatic resolves against it (fill = page, opaque),
+            // never against a saved colour that is no longer painted. On: exactly the stored fill, as before.
+            const autoBgHex = fillOff ? paletteBg : bgHex;
+            const autoPct = fillOff ? 0 : bgTransparencyPct;
+            let visibleSurfaceHex = compositeOver(autoBgHex, autoPct, paletteBg);
             const autoTheme: Theme = surfaceTone(visibleSurfaceHex);
             const hc = applyHighContrast(this.colorPalette, { fallbackColor: "#00d9ff" });
 
@@ -253,11 +265,17 @@ export class Visual implements IVisual {
             // own Surface Transparency instead of the user's Background
             // colour and force the token set. High contrast already collapsed
             // to Auto inside the resolver — no HC branch of our own here.
-            const codex = resolveCodexTheme(this.formattingSettings.codexTheme, {
-                hcActive: hc.active, autoTheme, autoBgHex: bgHex, autoTransparencyPct: bgTransparencyPct,
+            const resolved = resolveCodexTheme(this.formattingSettings.codexTheme, {
+                hcActive: hc.active, autoTheme, autoBgHex, autoTransparencyPct: autoPct,
                 behindHex: paletteBg,
             });
+            // Fill off: a forced mode keeps only its neon flare and its mark tokens (markTheme); surfaces, inks,
+            // chrome and every guard resolve exactly as Automatic against the page. On: the resolution itself.
+            const codex: ResolvedCodexTheme = fillOff
+                ? { ...resolved, mode: "auto", theme: autoTheme, bgHex: autoBgHex, transparencyPct: autoPct, surfaceHex: visibleSurfaceHex }
+                : resolved;
             this.codex = codex;
+            this.markTheme = resolved.theme;
             const theme: Theme = codex.theme;
             if (codex.mode !== "auto") {
                 visibleSurfaceHex = codex.surfaceHex;
@@ -1151,12 +1169,15 @@ export class Visual implements IVisual {
         tick.style.bottom = "-5px";
         tick.style.width = "3px";
         tick.style.borderRadius = "2px";
-        tick.style.background = hc.active ? hc.color : targetToken(theme);
+        // Fill off: the tick keeps the forced mode's target token (markTheme). Fill on: targetToken(theme), as
+        // before (markTheme === theme).
+        const tickHex = this.fillOff ? targetToken(this.markTheme) : targetToken(theme);
+        tick.style.background = hc.active ? hc.color : tickHex;
         // Deliberately `glowMix`, not the Neon budget: the target tick is a
         // threshold mark, and Neon's flare belongs to the filled portion of
         // the track (see the Neon note above). Do not "fix" this to neonShadow.
         if (!hc.active && glowMix > 0) {
-            tick.style.boxShadow = `0 0 6px color-mix(in srgb, ${targetToken(theme)} ${glowMix}%, transparent)`;
+            tick.style.boxShadow = `0 0 6px color-mix(in srgb, ${tickHex} ${glowMix}%, transparent)`;
         }
         track.appendChild(tick);
         grid.appendChild(track);

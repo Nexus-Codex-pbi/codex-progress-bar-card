@@ -12,6 +12,7 @@ const after = require(path.join(repo, 'capabilities.json'));
 const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catch { return false; } };
 // Declared added properties: [object, property, literal, the property it must follow (null = first)].
 const ADDED_PROPS = [
+    ['background', 'show', { displayName: 'Show Background', description: 'Turn off only when the report theme background matches the page', type: { bool: true } }, null],
     ['codexTheme', 'keepReportColours', { displayName: 'Keep report colours', description: 'In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones', type: { bool: true } }, 'surfaceTransparency'],
 ];
 const propFindings = [];
