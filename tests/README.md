@@ -15,12 +15,15 @@ this repo's installed `node_modules`, Python Playwright, and Google Chrome at `/
 
 ```bash
 node tests/build.cjs              # bundle the current source (NOT a typecheck: run `npx tsc --noEmit -p tsconfig.json` too)
-bash tests/control.sh             # THE CONTROL: legacy baseline vs contentPadding absent / explicit default, then the pane vs main
+bash tests/control.sh             # THE CONTROL: legacy baseline vs contentPadding / fxbg properties absent, explicit default, bogus, segment; then the pane vs main
 bash tests/mutation_check.sh      # can the baseline fail? positive control + three source mutations
 node tests/schema_check.cjs       # capabilities.json vs main: objects only added, the rest deep-equal, ajv valid
 python3 tests/overlap_check.py    # padding 0/8/32: no overlapping text, nothing clipped or cut, no negative/NaN geometry
 python3 tests/padding_tests.py    # the 9 named Content padding cases (P01-P09, T1-T7 + pane + content-box layout)
 bash tests/padding_mutations.sh   # deliberate padding defects that P02-P06 and P09 must catch (P05/P06 also call src/padding.ts via tests/padding_pure.cjs)
+python3 tests/fxbg_identity.py    # defaults (absent + explicit) draw raw-DOM/PNG/host-call identical to e74a81b (--positive must differ)
+python3 tests/fxbg_cases.py       # Keep report colours K01-K03, Show Background G01-G04 (measured 4.5 / 1.3 / 3 floors)
+bash tests/fxbg_mutations.sh      # syntax probe (must be HARNESS ERROR) + named fxbg mutants, each caught by its case
 python3 tests/padding_render.py --out DIR   # captures: 3 modes x light/dark/hc x narrow/wide x padding default/0/32
 bash tests/package_check.sh       # pbiviz package in a SCRATCH COPY (git archive HEAD); working-tree dist untouched
 rm -rf tests/__pycache__
@@ -80,3 +83,11 @@ missing, NaN, text, booleans and null mean "not set" (today's default for that s
 
 `pane_check.py` excludes only `contentPadding-card` and prints a `PANE delta` line naming every card
 present here and absent on main, so the exclusion is shown to remove exactly that card.
+
+## Keep report colours / Show Background (`codexTheme.keepReportColours`, `background.show`)
+
+Both default to today (keep off, background shown); `fxbg_identity.py` and `control.sh` hold that. Keep on: under a
+forced mode every explicit colour (swatch or fx rule result) is painted verbatim through `guardInk`/`guardChrome`.
+Background off (never under high contrast): the container paints transparent and inks resolve as Automatic against
+the host page; default marks and chrome are held at 3:1 / 1.3:1 by `src/markContrast.ts` (fill off only). The mock
+host's `paletteForeground` and `--extra` (render.py) let the cases set the page ink and a segment.
