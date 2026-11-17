@@ -407,6 +407,42 @@ class ContentPaddingCard extends FormattingSettingsCard {
 }
 
 /**
+ * Keep report colours (suite roll 261116-fxb, mirrors pbiKpiWall feat/tile-grid-map): the shared Codex Theme card
+ * extended here, never in src/shared. A conditional-formatting rule result and a static swatch arrive on the same
+ * metadata.objects field, so the forced-mode guards (forcedInk, forcedChrome) cannot exempt a rule on their own;
+ * this opt-in keeps every colour the report set. Shown only when a mode is forced (the guards do nothing in
+ * Automatic). Absent, false or not a boolean = today's guards.
+ */
+export class PbcCodexThemeSettings extends CodexThemeSettings {
+    keepReportColours = new formattingSettings.ToggleSwitch({
+        name: "keepReportColours",
+        displayName: "Keep report colours",
+        description: "In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones",
+        value: false,
+    });
+
+    slices: FormattingSettingsSlice[] = [
+        this.mode,
+        this.surfaceTransparency,
+        this.keepReportColours,
+        this.neon,
+        this.neonColor,
+        this.neonScope,
+        this.glowStrength,
+    ];
+
+    reveal(): void {
+        super.reveal();
+        this.keepReportColours.visible = this.currentMode() !== "auto";
+    }
+
+    /** True when an explicitly set colour must be kept under a forced mode. */
+    keepsReportColours(): boolean {
+        return this.currentMode() !== "auto" && this.keepReportColours.value === true;
+    }
+}
+
+/**
  * Visual Formatting Settings Model
  */
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
@@ -418,7 +454,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     valueSettingsCard = new ValueSettingsCard();
     axisSettingsCard = new AxisSettingsCard();
     background = new BackgroundSettings();
-    codexTheme = new CodexThemeSettings();
+    codexTheme = new PbcCodexThemeSettings();
 
     constructor() {
         super();

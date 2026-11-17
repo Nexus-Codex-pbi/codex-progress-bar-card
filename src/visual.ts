@@ -553,7 +553,7 @@ export class Visual implements IVisual {
             // mode default when the pane is still at its default, and KEEPS an
             // explicitly chosen ink whenever it still reads on the forced
             // surface — the one shared rule (forcedInk), not a local one.
-            const adaptiveTitle = forcedInk(
+            const adaptiveTitle = this.guardInk(
                 setTitle, this.inkOn(this.themeBaseHex, setTitle), this.codex, !explicit);
             titleEl.style.color = this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle;
         }
@@ -858,7 +858,7 @@ export class Visual implements IVisual {
         const barOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.barSettings;
         const setTrackColor = barSettings.trackColor.value?.value || "#eee9dc";
         const trackColor = this.isHighContrast ? hcBg
-            : forcedChrome(setTrackColor, surfaceTokens(codex?.theme).track, codex,
+            : this.guardChrome(setTrackColor, surfaceTokens(codex?.theme).track, codex,
                 !barOverrides?.trackColor);
         const rowBg = this.isHighContrast ? hcBg : (barSettings.rowBackground.value?.value || "");
 
@@ -879,7 +879,7 @@ export class Visual implements IVisual {
         // pane and keeps an explicit ink that still reads on the forced
         // surface. `forcedInk` is the only place that law lives.
         const setCategoryColor = valueSettings.categoryColor.value?.value || "#1a1a1a";
-        const adaptiveCategoryDefault = forcedInk(
+        const adaptiveCategoryDefault = this.guardInk(
             setCategoryColor, this.inkOn(rowSurfaceHex, setCategoryColor), codex,
             !objectOverrides?.categoryColor);
         const categoryColor = this.isHighContrast ? hcFg : adaptiveCategoryDefault;
@@ -888,7 +888,7 @@ export class Visual implements IVisual {
 
         const instanceObjects = row.objects;
         const setValuesColor = valueSettings.valuesColor.value?.value || "#5e5d5a";
-        const adaptiveValuesDefault = forcedInk(
+        const adaptiveValuesDefault = this.guardInk(
             setValuesColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.valuesColor);
         // #819, pass 2 — ONE suite-wide fx test. A host-evaluated rule and a
         // pane swatch arrive on the same `valuesColor` field, so the only
@@ -907,7 +907,7 @@ export class Visual implements IVisual {
         const valFontSize = valueSettings.valuesFontSize.value > 0
             ? valueSettings.valuesFontSize.value : fontSize;
         const setLabelColor = valueSettings.labelColor.value?.value || "#8a8985";
-        const adaptiveLabelDefault = forcedInk(
+        const adaptiveLabelDefault = this.guardInk(
             setLabelColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.labelColor);
         const labelColor = this.isHighContrast ? hcFg : adaptiveLabelDefault;
         const lblFontSize = valueSettings.labelFontSize.value > 0
@@ -1202,7 +1202,7 @@ export class Visual implements IVisual {
             // band-derived ink.
             const pctColor = hc.active ? hc.color
                 : valuesIsFx ? resolvedValuesColor
-                    : forcedInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex,
+                    : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex,
                         !objectOverrides?.valuesColor);
             pv.style.color = pctColor;
             // Neon: the row's headline readout flares in ITS OWN hue. It is a
@@ -1321,6 +1321,22 @@ export class Visual implements IVisual {
 
     private releaseRowListeners(): void {
         this.rowListeners.splice(0).forEach(remove => remove());
+    }
+
+    /** Keep report colours (suite roll 261116-fxb): the shared forcedInk guard, unless Codex Theme > Keep report
+     *  colours is on under a forced mode; then an explicitly set colour (static swatch or conditional-formatting
+     *  rule result, hex or colour name: the two arrive on the same field) is painted as set. An untouched default
+     *  still takes the mode's ink. Callers keep high contrast ahead of this. */
+    private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
+        if (!isDefault && this.formattingSettings.codexTheme.keepsReportColours()) return userHex;
+        return forcedInk(userHex, modeDefaultHex, codex, isDefault);
+    }
+
+    /** The same opt-in through the chrome guard (forcedChrome): a set Track Colour is kept verbatim, exactly as
+     *  Automatic paints it. */
+    private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
+        if (!isDefault && this.formattingSettings.codexTheme.keepsReportColours()) return userHex;
+        return forcedChrome(userHex, modeTokenHex, codex, isDefault);
     }
 
     private inkOn(surface: string, preferred: string): string {
