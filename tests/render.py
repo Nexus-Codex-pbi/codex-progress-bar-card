@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Render the Progress Bar Card bundle in headless Chrome and save normalised DOM + PNG per case.
 
-  python3 tests/render.py --out DIR [--overlay JSON] [--cases SUBSTR,...] [--fixtures a,b] [--no-png]
+  python3 tests/render.py --out DIR [--overlay JSON] [--extra JSON] [--cases SUBSTR,...] [--fixtures a,b] [--no-png]
 
 Needs the bundle from `node tests/build.cjs` ($PBC_OUT/bundle/visual.js).
 Each fixture in tests/fixtures.json is {rows, objects}; --overlay is deep-merged OVER the fixture's
-objects (so a variant such as a contentPadding object reaches every case). reduced_motion is emulated so
+objects (so a variant such as a contentPadding object reaches every case); --extra is merged into the host config
+of every case (e.g. {"segment": true} makes the host send dataView.metadata.segment). reduced_motion is emulated so
 the shared settle() motion helper is a no-op. Adapted from the pbiNowVsThen harness.
 """
 import argparse
@@ -113,6 +114,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
     ap.add_argument('--overlay', default='{}')
+    ap.add_argument('--extra', default='{}')
     ap.add_argument('--cases', default='')
     ap.add_argument('--fixtures', default='')
     ap.add_argument('--no-png', action='store_true')
@@ -121,6 +123,7 @@ def main():
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     overlay = json.loads(args.overlay)
+    extra = json.loads(args.extra)
     fixtures = load_fixtures()
     names = args.fixtures.split(',') if args.fixtures else BASELINE_FIXTURES
     filters = [c for c in args.cases.split(',') if c]
@@ -132,7 +135,7 @@ def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=CHROME, headless=True, args=['--no-sandbox'])
         for name, fx, theme, vp in cases:
-            results.append(render_case(browser, bundle, name, fixtures[fx], theme, vp, overlay, out_dir, not args.no_png, not args.no_dom))
+            results.append(render_case(browser, bundle, name, fixtures[fx], theme, vp, overlay, out_dir, not args.no_png, not args.no_dom, extra))
         browser.close()
     (out_dir / 'results.json').write_text(json.dumps(results, indent=1))
     bad = [r for r in results if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed')]

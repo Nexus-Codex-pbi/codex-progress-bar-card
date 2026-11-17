@@ -27,6 +27,16 @@ async function build() {
         allowSyntheticDefaultImports: true,
         noEmitOnError: false,
     });
+    // A build that emits through a syntax error is not a build: TypeScript would still strip a malformed
+    // type annotation and emit runnable JS, so a mutation carrying one would be scored on code nobody wrote.
+    // Syntactic diagnostics (this repo's src only) fail the build; semantic ones stay tsc's job.
+    const syntax = program.getSourceFiles()
+        .filter(f => f.fileName.startsWith(path.join(repoRoot, 'src') + path.sep))
+        .flatMap(f => program.getSyntacticDiagnostics(f));
+    if (syntax.length) {
+        const text = syntax.map(d => `${d.file ? path.relative(repoRoot, d.file.fileName) : '?'}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`);
+        throw new Error(`TypeScript syntax errors (${syntax.length}):\n` + text.join('\n'));
+    }
     program.emit(undefined, (filename, contents, bom, onError, sources) => {
         for (const source of sources || []) emitted.set(source.fileName, contents);
     });

@@ -11,6 +11,7 @@ cd "$REPO"
 export PBC_OUT="${PBC_OUT:-/tmp/pbc-padding-harness}"
 [ -z "$(git status --porcelain -- src)" ] || { echo "REFUSE: src is not clean"; exit 2; }
 fail=0
+harness=0
 caught=0
 total=0
 mutate() {  # name file anchor replacement cases-that-must-fail
@@ -25,7 +26,12 @@ s = open(p).read()
 assert s.count(a) == 1
 open(p, 'w').write(s.replace(a, r))
 PY
-  node "$HERE/build.cjs" > "$PBC_OUT/pad-mutation-build.log" 2>&1 || { echo "MUTATION $name: build failed"; cat "$PBC_OUT/pad-mutation-build.log"; }
+  if ! node "$HERE/build.cjs" > "$PBC_OUT/pad-mutation-build.log" 2>&1; then
+    # a mutant that does not build is a harness error, never "caught" (the cases would read the previous bundle)
+    git checkout -- "$file"
+    tail -3 "$PBC_OUT/pad-mutation-build.log"
+    echo "MUTATION $name: BUILD FAILED (harness error, not caught)"; fail=1; harness=$((harness + 1)); return
+  fi
   out=$(python3 "$HERE/padding_tests.py" --only "$cases" 2>&1); rc=$?
   git checkout -- "$file"
   failed=$(echo "$out" | sed -n 's/^FAIL \(P[0-9]*\) .*/\1/p' | paste -sd, -)
@@ -56,5 +62,5 @@ mutate t6-nan-passes $P '    if (typeof value !== "number" || Number.isNaN(value
 # leave the bundle matching the (restored) source
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; fail=1; }
-echo "PADDING MUTATIONS: $caught/$total caught"
+echo "PADDING MUTATIONS: $caught/$total caught; harness errors $harness"
 exit $fail

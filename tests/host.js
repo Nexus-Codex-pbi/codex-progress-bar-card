@@ -87,10 +87,11 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
         // hcForeground / hcBackground: a non-white high-contrast palette (e.g. yellow on black).
+        // paletteForeground: the theme foreground outside high contrast (default #14141f, as before).
         const host = {
             colorPalette: {
                 isHighContrast: hc,
-                foreground: { value: hc ? (config.hcForeground || '#ffffff') : '#14141f' },
+                foreground: { value: hc ? (config.hcForeground || '#ffffff') : (config.paletteForeground || '#14141f') },
                 background: { value: hc ? (config.hcBackground || '#000000') : page },
                 hyperlink: { value: '#ffff00' }, foregroundSelected: { value: '#ffff00' },
                 getColor: () => ({ value: '#0078d4' }),
