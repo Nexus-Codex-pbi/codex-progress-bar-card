@@ -57,6 +57,31 @@ PY
     n=$(grep -rlF -- "$mustnot" "$PKG/unzipped" | wc -l)
     [ "$n" -eq 0 ] && say "absent: $mustnot (files containing it: 0)" || bad "found in package: $mustnot ($n files)"
   done
+  # content.css (fxbg round): a sibling visual's package shipped with NO stylesheet while its harness injected one.
+  # Assert the packaged css is non-empty, carries every class selector in style/visual.less, and carries the
+  # rules the fxbg code paints against: the grid panel (#faf9f6 fill, 1px #eee9dc edge that the fill-off chrome
+  # floor holds at 1.3:1) and the container/track/fill selectors the inline colours land on. This round adds
+  # no stylesheet selectors (all its colours are inline), so these are the selectors its behaviour depends on.
+  python3 - "$RES" "$REPO/style/visual.less" <<'PY' || bad "content.css assertions failed"
+import json, re, sys
+css = json.load(open(sys.argv[1]))['content'].get('css') or ''
+less = open(sys.argv[2]).read()
+ok = True
+def check(cond, text):
+    global ok
+    print(f'PACKAGE_CHECK {"" if cond else "FAIL "}content.css {text}')
+    ok = ok and cond
+check(len(css.strip()) > 0, f'non-empty: {len(css)} chars')
+sels = sorted(set(re.findall(r'\.[a-z][a-z0-9_-]+', less)))
+missing = [s for s in sels if s not in css]
+check(not missing, f'holds all {len(sels)} class selectors of style/visual.less; missing {missing}')
+grid = re.search(r'\.layout-grid \.progress-row \{([^}]*)\}', css)
+check(bool(grid) and '#faf9f6' in grid.group(1) and '1px solid #eee9dc' in grid.group(1),
+      'grid panel rule .layout-grid .progress-row has background #faf9f6 and border 1px solid #eee9dc')
+for s in ('.progress-bar-card-container {', '.progress-track', '.progress-fill', '.ptick', '.codex-card-signature'):
+    check(s in css, f'holds {s}')
+sys.exit(0 if ok else 1)
+PY
   HEAD_BYTES=$(stat -c %s "$HEAD_FILE")
 else
   bad "no HEAD package to inspect"; HEAD_BYTES=0
