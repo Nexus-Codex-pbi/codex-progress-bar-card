@@ -40,6 +40,7 @@ import { applyHighContrast, statusGlyph } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
 import { formatModelNumber } from "./shared/numberFormat";
 import { Insets, PADDING_DEFAULTS, clampPadding, isDefaultPadding, yieldPadding } from "./padding";
+import { holdMarkContrast, holdChromeContrast, seenOver } from "./markContrast";
 
 /** Parsed row data for a single progress bar */
 interface BarRow {
@@ -291,8 +292,8 @@ export class Visual implements IVisual {
             // The signature is an ACCENT: under Neon it takes the flare colour
             // (scope "flare") and the card's glow budget.
             applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, {
-                autoHex: neonColorFor("#00d9ff", codex),
-                flareHex: flareHexFor(codex),
+                autoHex: this.offMark(neonColorFor("#00d9ff", codex), [paletteBg]),
+                flareHex: this.offFlare(flareHexFor(codex), paletteBg),
                 hcActive: hc.active,
                 hcColor: hc.color,
                 mirror: true,
@@ -655,8 +656,10 @@ export class Visual implements IVisual {
             line.style.bottom = "0";
             line.style.left = `${(v / SCALE) * 100}%`;
             line.style.width = "1px";
-            line.style.background = border;
-            line.style.opacity = this.isHighContrast ? "1" : "0.7";
+            // Fill off: the faint token over the bare page is held at >= 1.3:1, painted opaque (fill on: unchanged).
+            const held = this.isHighContrast ? null : this.offChrome(border, this.themeBaseHex, 0.7);
+            line.style.background = held || border;
+            line.style.opacity = this.isHighContrast || held ? "1" : "0.7";
             overlay.appendChild(line);
         }
         return overlay;
@@ -875,7 +878,7 @@ export class Visual implements IVisual {
         // high contrast are untouched; the bar fill (data) stays the user's.
         const barOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.barSettings;
         const setTrackColor = barSettings.trackColor.value?.value || "#eee9dc";
-        const trackColor = this.isHighContrast ? hcBg
+        const trackGuarded = this.isHighContrast ? hcBg
             : this.guardChrome(setTrackColor, surfaceTokens(codex?.theme).track, codex,
                 !barOverrides?.trackColor);
         const rowBg = this.isHighContrast ? hcBg : (barSettings.rowBackground.value?.value || "");
@@ -890,6 +893,10 @@ export class Visual implements IVisual {
         const rowSurfaceHex = (rowBg && rowBg.length > 0) ? compositeOver(rowBg, 0, this.themeBaseHex)
             : (this.layoutMode === "grid" ? gridPanelHex : this.themeBaseHex);
         const objectOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.valueSettings;
+        // Show Background off (fill off only, never high contrast): a DEFAULT track must still separate from what it
+        // sits on (>= 1.3:1); an explicit Track Colour is painted as set. Fill on: exactly the guarded colour.
+        const trackColor = (!this.isHighContrast && !barOverrides?.trackColor
+            && this.offChrome(trackGuarded, rowSurfaceHex)) || trackGuarded;
 
         // Text settings (adaptive on untouched defaults, per row surface)
         // Each ink below runs the ONE shared rule 3 law (#819): Auto keeps the
@@ -974,11 +981,16 @@ export class Visual implements IVisual {
         // shared and frozen — it is not edited, only bypassed for the
         // threshold-aware path.
         const colorMode = zoneSettings.colorMode.value?.value || "zoned";
+        const zoneOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.zoneSettings;
         let rowBand: Band | null = null;
         let signalHex: string;
+        // Show Background off: is this row's bar colour a DEFAULT (no swatch, no fx rule)? Only defaults are held
+        // at 3:1 (offMark below); a colour the report set is painted as set.
+        let signalIsDefault: boolean;
         if (colorMode === "fixed") {
             const fixedColorDefault = zoneSettings.fixedColor.value?.value || CODEX_TOKENS.primary;
             signalHex = this.fixedColorHelper?.getColorForMeasure(instanceObjects, "fixedColor") ?? fixedColorDefault;
+            signalIsDefault = !zoneOverrides?.fixedColor && !isFxResolved(signalHex, fixedColorDefault);
         } else {
             rowBand = this.zoneBand(row.currentValue, row.maxValue, zoneSettings);
             const colorFor: Record<Band, { value?: { value?: string } }> = {
@@ -990,7 +1002,13 @@ export class Visual implements IVisual {
                 success: CODEX_TOKENS.success, warning: CODEX_TOKENS.warning, danger: CODEX_TOKENS.danger,
             };
             signalHex = colorFor[rowBand].value?.value || fallback[rowBand];
+            const bandProperty: Record<Band, string> = { success: "safeColor", warning: "warningColor", danger: "dangerColor" };
+            signalIsDefault = !zoneOverrides?.[bandProperty[rowBand]];
         }
+        // The bar borders the track and, along the track's outline, the row surface: a default bar colour is
+        // held at 3:1 against both with the fill off (unchanged with the fill on).
+        const markBehind = [trackColor, rowSurfaceHex];
+        if (signalIsDefault && !hc.active) signalHex = this.offMark(signalHex, markBehind);
         const glowMix = hc.active ? 0 : (theme === "dark" ? 50 : 0);
 
         // ─── Neon (#819) ───────────────────────────────────────────────
@@ -1035,6 +1053,12 @@ export class Visual implements IVisual {
         rowEl.style.minWidth = "0";
         rowEl.style.fontSize = `${fontSize}px`;
         if (hc.active) rowEl.style.borderColor = hc.color;
+        // Grid panels carry the stylesheet's #eee9dc edge. Fill off, that edge sits on the bare page: held at
+        // >= 1.3:1 against it (never under high contrast; fill on: untouched).
+        if (!hc.active && this.layoutMode === "grid") {
+            const edge = this.offChrome("#eee9dc", this.themeBaseHex);
+            if (edge) rowEl.style.borderColor = edge;
+        }
         if (rowBg && rowBg.length > 0) {
             rowEl.style.backgroundColor = rowBg;
         } else if (this.layoutMode === "grid" && theme === "dark") {
@@ -1105,7 +1129,8 @@ export class Visual implements IVisual {
                 } else if (hc.active) {
                     block.style.background = hc.color;
                 } else if (over) {
-                    block.style.background = mix(signalHex, "#ffffff", 0.45);
+                    const overHex = mix(signalHex, "#ffffff", 0.45);
+                    block.style.background = signalIsDefault ? this.offMark(overHex, markBehind) : overHex;
                     block.style.boxShadow = neon
                         ? neonShadow(signalHex, neonGlow)
                         : glowMix > 0
@@ -1169,9 +1194,9 @@ export class Visual implements IVisual {
         tick.style.bottom = "-5px";
         tick.style.width = "3px";
         tick.style.borderRadius = "2px";
-        // Fill off: the tick keeps the forced mode's target token (markTheme). Fill on: targetToken(theme), as
-        // before (markTheme === theme).
-        const tickHex = this.fillOff ? targetToken(this.markTheme) : targetToken(theme);
+        // Fill off: the tick keeps the forced mode's target token (markTheme) and is held at 3:1 against the
+        // track and the row surface. Fill on: targetToken(theme), as before (markTheme === theme).
+        const tickHex = this.fillOff ? this.offMark(targetToken(this.markTheme), markBehind) : targetToken(theme);
         tick.style.background = hc.active ? hc.color : tickHex;
         // Deliberately `glowMix`, not the Neon budget: the target tick is a
         // threshold mark, and Neon's flare belongs to the filled portion of
@@ -1358,6 +1383,31 @@ export class Visual implements IVisual {
     private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
         if (!isDefault && this.formattingSettings.codexTheme.keepsReportColours()) return userHex;
         return forcedChrome(userHex, modeTokenHex, codex, isDefault);
+    }
+
+    /** Fill off only: a DEFAULT mark colour held at >= 3:1 against everything it borders (src/markContrast.ts).
+     *  Fill on, or high contrast: the colour unchanged. Never called with a user-set or fx colour. */
+    private offMark(hex: string, behind: string[]): string {
+        if (!this.fillOff) return hex;
+        return holdMarkContrast(hex, behind);
+    }
+
+    /** The Neon flare colour for the corner brackets: a Flare Colour the report set is painted as set; the
+     *  default flare is a default mark (offMark). */
+    private offFlare(flareHex: string | undefined, pageHex: string): string | undefined {
+        if (!flareHex || !this.fillOff) return flareHex;
+        if (this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.codexTheme?.neonColor) return flareHex;
+        return holdMarkContrast(flareHex, [pageHex]);
+    }
+
+    /** Fill off only: a DEFAULT chrome colour (css as painted, at `opacity`) held at >= 1.3:1 against the surface it
+     *  sits on. Returns null when nothing needs to change (fill on, already separating, or not a plain colour). */
+    private offChrome(css: string, surfaceHex: string, opacity = 1): string | null {
+        if (!this.fillOff) return null;
+        const seen = seenOver(css, surfaceHex, opacity);
+        if (!seen) return null;
+        const held = holdChromeContrast(seen, surfaceHex);
+        return held === seen ? null : held;
     }
 
     private inkOn(surface: string, preferred: string): string {
