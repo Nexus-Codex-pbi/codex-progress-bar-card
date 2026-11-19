@@ -3,7 +3,9 @@
 #   1. record the working-tree dist/ sha256 of the shipped 1.0.0.16 package
 #   2. git archive HEAD -> $PBC_OUT/pkg/head, git archive main -> $PBC_OUT/pkg/main (node_modules symlinked)
 #   3. pbiviz package in each copy; unzip the HEAD package and grep it:
-#      contentPadding present; displayMode, abcSettings, pbc-abc, harness sentinel and test files absent
+#      contentPadding + keepReportColours/show present, the licence calls (getAvailableServicePlans,
+#      notifyLicenseRequired) present, the Desktop-round-1 list scroller present; displayMode, abcSettings,
+#      pbc-abc, harness sentinel and test files absent
 #   4. print both package sizes; re-check the working-tree dist sha256 and a clean tracked tree
 # Exit 1 on any failed assertion. If a run is interrupted, do not kill pbiviz: `pgrep -f pbiviz`, wait,
 # then compare the dist sha256 with the value printed in step 1.
@@ -50,10 +52,10 @@ z.extractall(sys.argv[2])
 PY
   RES=$(ls "$PKG"/unzipped/resources/*.pbiviz.json 2>/dev/null | head -1)
   [ -n "$RES" ] || bad "no resources/*.pbiviz.json in the package"
-  for must in '"contentPadding"' 'ContentPadding_Card' 'ContentPadding_Top' 'ContentPadding_Left'; do
+  for must in '"contentPadding"' 'ContentPadding_Card' 'ContentPadding_Top' 'ContentPadding_Left' '"keepReportColours"' '"show"' getAvailableServicePlans notifyLicenseRequired data-pbc-scroller; do
     n=$(grep -o -- "$must" "$RES" | wc -l); [ "$n" -ge 1 ] && say "present: $must ($n occurrences)" || bad "missing from package: $must"
   done
-  for mustnot in displayMode abcSettings pbc-abc Abc_ renderAbc PBC_HARNESS_SENTINEL_4e7a padding_tests pbcSerialize fixtures.json; do
+  for mustnot in displayMode abcSettings pbc-abc Abc_ renderAbc PBC_HARNESS_SENTINEL_4e7a padding_tests fxbg_cases scrollbars.py pbcSerialize fixtures.json pct_contrast legacy_parity; do
     n=$(grep -rlF -- "$mustnot" "$PKG/unzipped" | wc -l)
     [ "$n" -eq 0 ] && say "absent: $mustnot (files containing it: 0)" || bad "found in package: $mustnot ($n files)"
   done

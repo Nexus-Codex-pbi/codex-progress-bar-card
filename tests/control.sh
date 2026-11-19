@@ -54,10 +54,18 @@ for n in names:
         findings.append(n)
     if ok: identical += 1
     else: different.append(n)
-print(f'CONTROL {variant}: {identical}/{len(names)} identical (png compared: {png_control}; render findings: {len(findings)})')
+# Desktop round 1: cases registered in tests/registered_deltas.json may differ (never under the positive
+# control, which must differ everywhere); a registered case that no longer differs is stale and fails.
+registered = {} if variant == 'positive' else json.loads((base.parent / 'registered_deltas.json').read_text())['cases']
+reg = [n for n in different if n in registered]
+different = [n for n in different if n not in registered]
+stale = [n for n in registered if n in names and n not in reg and variant in registered[n].get('variants', [variant])]
+print(f'CONTROL {variant}: {identical}/{len(names)} identical, {len(reg)} registered deltas, {len(stale)} stale (png compared: {png_control}; render findings: {len(findings)})')
 for n in different: print('  DIFFERS', n)
+for n in reg: print('  REGISTERED', n, '::', registered[n]['reason'])
+for n in stale: print('  STALE', n)
 for n in findings: print('  FINDING', n)
-sys.exit(0 if not different and not findings else 1)
+sys.exit(0 if not different and not findings and not stale else 1)
 PY
 done
 # Format pane vs main (default run only; the positive control is about rendering)

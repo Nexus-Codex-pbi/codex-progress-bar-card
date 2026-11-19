@@ -1,0 +1,26 @@
+{
+ "about": "Legacy cases allowed to differ from main (Desktop round 1). Each names its reason; control.sh and legacy_parity.py fail on any other difference and on a registration that no longer differs.",
+ "cases": {
+  "fixed-explicit__light__narrow": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "fixed-explicit__dark__narrow": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "extreme__light__narrow": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "extreme__light__wide": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "extreme__dark__narrow": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "extreme__dark__wide": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  },
+  "extreme__hc__wide": {
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+  }
+ }
+}

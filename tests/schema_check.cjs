@@ -29,6 +29,8 @@ for (const [obj, prop, literal, follows] of ADDED_PROPS) {
     if (before.objects[obj] && !same(Object.keys(props), Object.keys(before.objects[obj].properties))) propFindings.push(`${obj} property order differs from ${ref}`);
 }
 const added = Object.keys(after.objects).filter(k => !(k in before.objects));
+const EXPECTED_ADDED = ['contentPadding'];
+const addedExact = same([...added].sort(), [...EXPECTED_ADDED].sort());
 const removed = Object.keys(before.objects).filter(k => !(k in after.objects));
 const changed = Object.keys(before.objects).filter(k => k in afterObjects && !same(before.objects[k], afterObjects[k]));
 const topChanged = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => k !== 'objects' && !same(before[k], after[k]));
@@ -36,6 +38,7 @@ console.log(`dataRoles ${before.dataRoles.length} -> ${after.dataRoles.length}; 
 console.log(`dataViewMappings deep-equal ${same(before.dataViewMappings, after.dataViewMappings)}`);
 console.log(`objects ${Object.keys(before.objects).length} -> ${Object.keys(after.objects).length}; added [${added.join(',')}]; removed [${removed.join(',')}]; pre-existing changed [${changed.join(',')}]`);
 console.log(`added properties [${ADDED_PROPS.map(a => a[0] + '.' + a[1]).join(',')}] taken out before comparing; findings [${propFindings.join('; ')}]`);
+console.log(`added objects exactly [${EXPECTED_ADDED.join(',')}]: ${addedExact}`);
 console.log(`other top-level keys changed [${topChanged.join(',')}]`);
 const Ajv = require(path.join(repo, 'node_modules', 'ajv'));
 const ajv = new (Ajv.default || Ajv)({ strict: false, allErrors: true, logger: false });
@@ -43,4 +46,4 @@ const schema = require(path.join(repo, 'node_modules', 'powerbi-visuals-api', 's
 const valid = ajv.validate(schema, after);
 console.log(`ajv valid ${valid}; errors ${JSON.stringify(ajv.errors)}`);
 process.exitCode = (after.dataRoles.length === before.dataRoles.length && same(before.dataViewMappings, after.dataViewMappings)
-    && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && propFindings.length === 0 && valid) ? 0 : 1;
+    && removed.length === 0 && changed.length === 0 && topChanged.length === 0 && propFindings.length === 0 && addedExact && valid) ? 0 : 1;

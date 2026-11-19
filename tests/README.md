@@ -91,3 +91,34 @@ forced mode every explicit colour (swatch or fx rule result) is painted verbatim
 Background off (never under high contrast): the container paints transparent and inks resolve as Automatic against
 the host page; default marks and chrome are held at 3:1 / 1.3:1 by `src/markContrast.ts` (fill off only). The mock
 host's `paletteForeground` and `--extra` (render.py) let the cases set the page ink and a segment.
+
+## Desktop round 1: real scrollbars, whole rows, title, contrast (`integ/desktop1`)
+
+Headless Chromium hides scrollbars by default, so every check above passes an overflowing card. These run
+WITHOUT `--hide-scrollbars`:
+
+- `scrollbars.py` (permanent gate): quirks + standards page, 24 sizes 120x80..1280x720 plus 90x60 and 20x20,
+  padding 0/16/32, title on/off, sample list (the Desktop sample's 8 rows), 40-row list, grid, LED, a
+  22 px title. Rules: S1 no scroll overflow on the root, its ancestors to `<html>` or any
+  descendant scroll container, and no `overflow:scroll`, except the one registered list scroller
+  `[data-pbc-scroller]`; S2 that scroller scrolls only when its rows exceed it, never sideways, shows a whole
+  number of rows at the top, at every row and at the end, paints inside the card, keeps its scrollbar off the
+  corner signature's strokes, and its gridlines overlay spans every row; S3 no row or text drawn in part
+  vertically (cut by the intersection of all clipping ancestors); S4 the title never breaks mid-word, is
+  shortened with an ellipsis and tooltip, or is shed with the card's aria-label. `--plant` runs planted
+  overflows (each must be caught); `--bundle main|dist` runs the same matrix on main / the shipped package.
+- `legacy_parity.py`: the 70 legacy cases with this branch, main and the shipped 1.0.0.16 package, quirks and
+  standards: dist == main, and head == main except the cases in `registered_deltas.json` (each with its reason).
+- `pct_contrast.py`: every percentage label >= 4.5:1 against what is behind it (light/dark report x Codex
+  Automatic/Light/Dark x background on/off x list/grid/LED).
+- `desktop1_mutations.sh`: mutants for items 0-4; harness errors (dead anchor, type error, build failure, a
+  crash anywhere in a check's output, a filter matching nothing) are counted apart, never as caught.
+
+ABC classification was removed from this branch (`integ/desktop1-noabc`, owner ruling 2026-11-16: ABC is built on
+Time Breakdown, not here); its cases left the scrollbar matrix and the mutants i0-no-abcSettings and
+i2-abc-no-scale were retired.
+
+Fit order in `fitProgress` (visual.ts): content that fits is untouched (today's DOM); rows that overflow make the
+row list the registered scroller with whole-pixel rows and a height of a whole number of lines; when not one row
+fits, the axis caption, axis, header and then the title (kept as aria-label) are shed; when still not one row
+fits, the card is drawn at the height that holds one row and scaled down (CSS transform; hit testing follows it).
