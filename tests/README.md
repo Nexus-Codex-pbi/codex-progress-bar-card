@@ -132,12 +132,13 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
 - Item 2 (`fitEmptyState`): a non-chart state that fits keeps today's DOM. Otherwise it gets `role="note"` and the full
   explanation as its accessible name, then steps until it fits: compact panel, no icon, a one-line short message
   (ellipsis, the full message as tooltip), title shed (card aria-label), panel padding 0, no visible message. Both
-  value roles bound and no valid row says "... have no valid values to display." Gate rule S6 and S1/S3 over the four
+  value roles bound and no valid row says "... have no valid values to display." Below the corner signature's size
+  (about 52 px) the shed state is scaled down; S6 fails a state scaled while its message shows. Gate rule S6 and S1/S3 over the four
   states (`state-nodataview`, `state-norows`, `state-nomax`, `state-invalid`) x light/dark/hc x padding 0/8/32.
   `nonchart_parity.py`: where main's state fitted, DOM + PNG equal main (no valid values: DOM equal outside the text).
 - Item 3: when the fit sheds the list axis, every row's aria-label ends ", scale 0 to 120% of target" and the row
-  tooltip gains a Scale item. Gate rule S7. Keeping the axis at 90x60 would need a scale near 0.4 (axis text about
-  4 px), so it is shed.
+  tooltip gains a Scale item. Gate rule S7. Keeping the axis at 90x60 was measured: one row with header, axis and
+  caption needs 156.4 px, a scale of 0.384, which draws the 10.5 px axis text at 4.0 px, so it is shed.
 - Item 4 (`legacy_matrix.py`): the review's 480 inputs (5 sizes x 3 themes x 1/4/12/60 rows x list/grid/LED list/LED
   grid x 2 page modes) vs main; every difference must fit a class in `registered_deltas.json` "classes" by its
   mechanical test AND be listed by name; stale entries fail. `--write-registration` refuses on anything unclassed.

@@ -315,7 +315,7 @@
    ]
   },
   "item3-one-row-min-size": {
-   "reason": "Desktop round 2 item 3 (owner decision 2026-11-19): at 90x60 one whole row is the priority. The list's axis and its '% OF TARGET' caption are shed (the grid has neither) and the card is drawn at the height that holds the row and scaled to fit; the scale is kept in every row's accessible name and tooltip ('scale 0 to 120% of target'). main scrolled the whole card. Keeping the axis would need a scale of about 0.4 (text near 4 px), so it is shed rather than kept.",
+   "reason": "Desktop round 2 item 3 (owner decision 2026-11-19): at 90x60 one whole row is the priority. The list's axis and its '% OF TARGET' caption are shed (the grid has neither) and the card is drawn at the height that holds the row and scaled to fit; the scale is kept in every row's accessible name and tooltip ('scale 0 to 120% of target'). main scrolled the whole card. Keeping the axis was measured: one row with header, axis and caption needs 156.4 px at 90 px wide, a scale of 0.384 at 60 px, drawing the 10.5 px axis text at 4.0 px, so it is shed rather than kept.",
    "test": "tests/legacy_matrix.py fits_class: 1 row at 90x60, main card scrolls, head card does not, no scroller, list rows' aria-label carries the scale",
    "cases": [
     "quirks/90x60/dark/1/LED",

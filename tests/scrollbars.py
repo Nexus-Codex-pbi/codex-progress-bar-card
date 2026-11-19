@@ -19,7 +19,8 @@ Desktop round 2:
   S5  every LED block lies inside its track (high contrast 0, 1 and all blocks lit; the strip budgets borders and gaps).
   S6  a non-chart state (fields not bound, no data view, or bound with no valid row): the message names the right
       state (bound fields never read "Add ..."), a shortened message keeps an ellipsis and the full message as its
-      tooltip, and a shortened or shed state keeps the full explanation in its accessible name. S1 and S3 hold the
+      tooltip, a shortened or shed state keeps the full explanation in its accessible name, and a state is scaled
+      down only once its message is shed (below the corner signature's size). S1 and S3 hold the
       no-scroll and whole-or-absent text rules for these states too.
   S7  when the fit sheds the list's axis, every row's accessible name and tooltip carry its scale.
 
@@ -284,6 +285,9 @@ CHECK_JS = r"""(args) => {
     if (shown && shown !== full && text.title !== full) problems.push(`S6 shortened message "${shown.slice(0, 24)}" lost its tooltip`);
     if (visible && text.scrollWidth > text.clientWidth + 0.5 && (getComputedStyle(text).textOverflow !== 'ellipsis' || text.title !== full))
       problems.push('S6 message cut without an ellipsis and tooltip');
+    // the ladder sheds before it scales: a state drawn scaled down must have shed its message first
+    const cardBox = root.querySelector('.progress-bar-card-container');
+    if (visible && cardBox && /scale/.test(cardBox.style.transform || '')) problems.push('S6 state scaled with its message still shown (shed first)');
     const reduced = !visible || shown !== full || !(icon && icon.getClientRects().length);
     if (reduced && name.indexOf(full) < 0) problems.push('S6 shortened state lost its full explanation from the accessible name');
   }

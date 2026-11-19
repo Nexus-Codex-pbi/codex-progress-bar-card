@@ -64,8 +64,12 @@ mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}
 mutate i2-scroller-always-paints-track $V 'rowsWrap.style.overflowY = "auto";
             rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
             rowsWrap.style.height' 'S2 scroller uses overflow:scroll' $SB standards/tall-list/400x300/pad16/title-on
-mutate i2-no-scale-below-min $V 'const scale = Math.min(1, boxH / needed);' 'const scale = 1;' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
-mutate i2-shed-title-no-aria $V '                c.setAttribute("aria-label", title.textContent || "");' '                void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad16/title-on,standards/grid/120x80/pad16/title-on
+mutate i2-no-scale-below-min $V 'const scaleTo = (needed: number): void => {
+            const scale = Math.min(1, boxH / needed);' 'const scaleTo = (needed: number): void => {
+            const scale = 1;' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
+mutate i2-shed-title-no-aria $V 'if (e === title) {
+                c.setAttribute("aria-label", title.textContent || "");' 'if (e === title) {
+                void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad16/title-on,standards/grid/120x80/pad16/title-on
 mutate i2-title-breaks-mid-word $V 'if (!tooWide) title.style.overflowWrap = "anywhere";' 'if (tooWide || !tooWide) title.style.overflowWrap = "anywhere";' 'S4 title word' $SB standards/title-long/110x420
 mutate i2-title-no-tooltip $V 'title.title = title.textContent || "";' 'void 0;' 'S4 shortened title lost' $SB standards/title-long/110x420
 # item 4: percentage labels reach 4.5:1
@@ -78,10 +82,13 @@ mutate r2-i1-border-kept $V 'ringed.forEach((b) => b.style.removeProperty("borde
 # item 2: non-chart states fit the card (S1), name the state (S6), keep the full message (S6)
 mutate r2-i2-no-empty-fit $V '            if (fits()) break;
             step();' '            if (fits() || !fits()) break;
-            step();' 'S1 ' $SB standards/state-norows/90x60/pad8/title-off,quirks/state-invalid/90x60/pad8/title-off
+            step();' 'S6 state scaled' $SB standards/state-norows/90x60/pad8/title-off,quirks/state-invalid/90x60/pad8/title-off
 mutate r2-i2-short-no-tooltip $V 'textEl.title = message;' 'void message;' 'S6 shortened message|S6 message cut' $SB standards/state-norows/120x80/pad8,standards/state-invalid/120x80/pad8
 mutate r2-i2-invalid-says-add $V 'if (!noValidValues) textEl.appendChild' 'if (noValidValues || !noValidValues) textEl.appendChild' 'S6 bound fields' $SB standards/state-invalid/588x617/pad8/title-on
 mutate r2-i2-missing-says-novalid $V 'this.renderEmptyState(hc, this.rolesBound);' 'this.renderEmptyState(hc, true);' 'S6 unbound fields' $SB standards/state-nomax/588x617/pad8/title-on
+mutate r2-i2-empty-title-no-aria $V 'if (!title) return;
+                c.setAttribute("aria-label", title.textContent || "");' 'if (!title) return;
+                void c;' 'S4 title shed without' $SB standards/state-norows/120x80/pad32/title-on,standards/state-invalid/90x60/pad0/title-on
 mutate r2-i2-no-aria $V 'empty.setAttribute("aria-label", explanation);' 'void explanation;' 'S6 shortened state lost' $SB standards/state-norows/90x60/pad8/title-off,standards/state-invalid/90x60/pad8/title-off
 # item 3: a shed axis keeps its scale in the accessible name and tooltip (S7)
 mutate r2-i3-no-aria-scale $V 'r.setAttribute("aria-label", `${r.getAttribute("aria-label") || ""}, ${this.scaleText()}`);' 'void r;' 'S7 axis shed but [0-9]+ rows' $SB standards/one-row/90x60/pad0/title-off,quirks/one-row/90x60/pad16/title-on
