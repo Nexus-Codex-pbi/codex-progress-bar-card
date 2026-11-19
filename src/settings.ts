@@ -247,8 +247,9 @@ class ValueSettingsCard extends FormattingSettingsCard {
         name: "valueUnit",
         displayName: "Value Unit",
         description: "Unit label appended to values (e.g. kg)",
-        value: "kg",
-        placeholder: "kg"
+        // Owner decision 2026-11-19: no unit unless the report sets one (a count or an amount is not in kg)
+        value: "",
+        placeholder: "No unit"
     });
 
     fontSize = new formattingSettings.NumUpDown({
