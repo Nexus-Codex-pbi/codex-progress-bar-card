@@ -30,6 +30,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+# Desktop round 2 item 6: the references (685abea / e74a81b) drew "kg" when no unit was saved; save it explicitly
+# for every fixture that saved none, so the comparison stays DOM + PNG control (render.IMPLICIT_KG, tests/host.js)
+os.environ.setdefault('PBC_IMPLICIT_KG', '1')
 import render  # noqa: E402
 
 REPO = HERE.parent

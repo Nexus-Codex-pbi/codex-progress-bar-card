@@ -75,7 +75,24 @@ def make_page(browser, width, height, bundle):
     page.add_script_tag(path=str(bundle))
     page.add_script_tag(path=str(HERE / 'host.js'))
     page.add_script_tag(path=str(HERE / 'normalize.js'))
+    implicit_unit(page)
     return context, page, errors
+
+
+# Desktop round 2 item 6: the Value Unit default is now no unit. Suites that compare with a reference built before
+# that (main, the shipped package, e74a81b, 0a12eb6) run with PBC_IMPLICIT_KG=1: every report that saved no unit
+# saves "kg" explicitly (tests/host.js), which is what the reference drew by default; a saved unit is untouched.
+IMPLICIT_KG = os.environ.get('PBC_IMPLICIT_KG') == '1'
+
+
+def implicit_unit(page, on=None):
+    if IMPLICIT_KG if on is None else on:
+        page.evaluate("window.PBC_IMPLICIT_UNIT = 'kg'")
+
+
+def strip_kg(dom):
+    """The one text difference item 6 makes: main/0a12eb6 append ' kg' when no unit is saved."""
+    return dom.replace(' kg', '')
 
 
 # Desktop round 1: a card whose content does not fit (scroll overflow on the card, or a title word wider than the

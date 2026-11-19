@@ -7,6 +7,10 @@
 #   fxdefaults  codexTheme.keepReportColours false and background.show true written explicitly (must render as absent)
 #   fxbogus  keepReportColours "true" (a string) and background.show 0: not booleans, so today's behaviour
 #   segment  no objects added; the host sends dataView.metadata.segment (the more-data marker)
+# Desktop round 2 item 6 (owner decision 2026-11-19): the Value Unit default is no unit. Every variant here runs with
+# PBC_IMPLICIT_KG=1 (a report that saved no unit saves "kg", what main drew by default; see tests/host.js), so the
+# baselines stay control. The no-unit default itself is held by tests/legacy_parity.py (head vs main with only its
+# default changed) and tests/unit_cases.py.
 #   positive barSettings.barHeight = 13   (POSITIVE CONTROL: must DIFFER, proves the diff can see a
 #            formatting-object change; used by tests/mutation_check.sh, never part of the default run)
 # Prints "CONTROL <variant>: N/M identical" and, on the default run, "PANE: N/M ..." (tests/pane_check.py:
@@ -32,7 +36,7 @@ for v in "${VARIANTS[@]}"; do
     *) echo "unknown variant $v"; exit 2 ;;
   esac
   rm -rf "$PBC_OUT/control-$v"
-  python3 "$HERE/render.py" --out "$PBC_OUT/control-$v" --overlay "$overlay" --extra "$extra" > "$PBC_OUT/control-$v.log" 2>&1
+  PBC_IMPLICIT_KG=1 python3 "$HERE/render.py" --out "$PBC_OUT/control-$v" --overlay "$overlay" --extra "$extra" > "$PBC_OUT/control-$v.log" 2>&1
   python3 - "$HERE/baselines" "$PBC_OUT/control-$v" "$v" <<'PY' || status=1
 import json, sys
 from pathlib import Path

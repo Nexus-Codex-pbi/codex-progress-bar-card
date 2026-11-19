@@ -24,6 +24,13 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
     // a measure column exists only when some row carries its key.
     // options: {segment: bool, formats: {current: '#,0', ...}}
     function buildDataView(rows, objects, options = {}) {
+        // Desktop round 2 item 6 (owner decision 2026-11-19): the Value Unit default moved from "kg" to none.
+        // A suite comparing against a reference built before that sets window.PBC_IMPLICIT_UNIT = 'kg'
+        // (render.make_page, PBC_IMPLICIT_KG=1): a report that saved no unit then saves "kg" explicitly, which is
+        // what the reference drew by default. A unit the fixture saved (even "") is never touched.
+        if (typeof window.PBC_IMPLICIT_UNIT === 'string' && !(objects && objects.valueSettings && has(objects.valueSettings, 'valueUnit'))) {
+            objects = Object.assign({}, objects, { valueSettings: Object.assign({}, objects && objects.valueSettings, { valueUnit: window.PBC_IMPLICIT_UNIT }) });
+        }
         const columns = [];
         const categories = [];
         const catKeys = [['category', 't.category'], ['category2', 't.category2']];

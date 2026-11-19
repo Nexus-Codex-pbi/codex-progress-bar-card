@@ -14,10 +14,20 @@ here; this gate launches WITHOUT it (classic 15 px scrollbars, measured below) a
       wholly outside each clipping ancestor vertically (an ellipsis cuts text horizontally on purpose).
   S4  the title never breaks mid-word (whole-word wrapping is fine); a word too wide is shortened with an ellipsis that keeps the full text as its
       tooltip, or shed while the card keeps it as its aria-label.
+Desktop round 2:
+  S2  (added) a registered scroller always has something to scroll (a window holding every row is not registered).
+  S5  every LED block lies inside its track (high contrast 0, 1 and all blocks lit; the strip budgets borders and gaps).
+  S6  a non-chart state (fields not bound, no data view, or bound with no valid row): the message names the right
+      state (bound fields never read "Add ..."), a shortened message keeps an ellipsis and the full message as its
+      tooltip, and a shortened or shed state keeps the full explanation in its accessible name. S1 and S3 hold the
+      no-scroll and whole-or-absent text rules for these states too.
+  S7  when the fit sheds the list's axis, every row's accessible name and tooltip carry its scale.
 
 Matrix: quirks and standards page x 24 sizes (120x80 .. 1280x720, plus the Desktop sizes 588x617, 400x300,
 300x200, 200x150) x padding 0/16/32 x title on/off x {sample list (8 rows, Desktop sample), tall list (40),
-grid, LED (quantised), a 22 px title}. Below 120x80 (90x60, 20x20) S1-S4 run too.
+grid, LED (quantised), a 22 px title, one row}. Below 120x80 (90x60, 20x20) S1-S7 run too. Round 2 adds, at the same
+sizes: high-contrast LED list and grid (60 rows lit 0 / 1 / all) x padding 0/8/16/32, and the four non-chart states
+x padding 0/8/32 x light/dark/high contrast.
 
   python3 tests/scrollbars.py                       the gate on $PBC_OUT/bundle/visual.js (node tests/build.cjs)
   python3 tests/scrollbars.py --bundle main|dist    the same matrix on main (git archive) / the shipped dist package
@@ -77,7 +87,38 @@ def configs():
         'led': (sample_rows(), {'barSettings': {'quantisedMode': True}}),
         # a title whose longest word is wider than a small card: ellipsis + tooltip, never a mid-word break
         'title-long': (sample_rows(), {'titleSettings': {'titleFontSize': 22}}),
+        # round 2 item 5: one row (a window that holds it must not stay registered)
+        'one-row': (sample_rows()[:1], {}),
     }
+
+
+def hc_led_rows(n=60):
+    """Round 2 item 1: high-contrast LED rows with 0, 1 and all 24 blocks lit (block i lights at (i + 0.5) * 5%)."""
+    return [{'category': f'Bay {i + 1:02d}', 'current': (0, 3, 120)[i % 3], 'max': 100} for i in range(n)]
+
+
+# Round 2: configs drawn in their own themes / paddings. name: (rows, objects, host extra, themes, paddings, state)
+STATE_PADDINGS = (0, 8, 32)
+
+
+def themed_configs():
+    led = {'barSettings': {'quantisedMode': True}}
+    return {
+        'led-hc-list': (hc_led_rows(), led, {}, ('hc',), (0, 8, 16, 32), None),
+        'led-hc-grid': (hc_led_rows(), render.deep_merge(led, {'barSettings': {'layout': 'grid'}}), {}, ('hc',), (0, 8, 16, 32), None),
+        'state-nodataview': ([], {}, {'noDataView': True}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
+        'state-norows': ([], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
+        'state-nomax': ([{'category': 'r0', 'current': 80}, {'category': 'r1', 'current': 15}], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
+        'state-invalid': ([{'category': 'Depot 01', 'current': 'n/a', 'max': 0}, {'category': 'Depot 02', 'current': 40, 'max': -5}], {}, {},
+                          tuple(render.THEMES), STATE_PADDINGS, 'invalid'),
+    }
+
+
+def messages():
+    t = render.strings()
+    pair = f"{t['Visual_Field_CurrentValue']} {t['Visual_EmptyState_And']} {t['Visual_Field_MaxValue']}"
+    return {'missing': f"{t['Visual_EmptyState_Prefix']}{pair} {t['Visual_EmptyState_Suffix']}",
+            'invalid': f"{pair} {t.get('Visual_NoValid_Suffix', '')}"}
 
 
 CHECK_JS = r"""(args) => {
@@ -118,6 +159,7 @@ CHECK_JS = r"""(args) => {
     const ratio = reg.offsetHeight ? rr.height / reg.offsetHeight : 1;  // a scaled-down card draws page px < layout px
     const extent = rows.length ? (rows[rows.length - 1].getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top) / ratio : 0;
     if (oy > 0 && extent <= reg.clientHeight) problems.push(`S2 scroller scrolls ${oy}px but its rows (${extent.toFixed(1)}px) fit its ${reg.clientHeight}px`);
+    if (oy <= 0) problems.push(`S2 registered scroller has nothing to scroll (${reg.scrollHeight}/${reg.clientHeight}px)`);
     const positions = new Set([0, reg.scrollHeight - reg.clientHeight]);
     for (const r of rows) positions.add(r.offsetTop - reg.firstElementChild.offsetTop);
     const visTop = rr.top + reg.clientTop * ratio, visBottom = visTop + reg.clientHeight * ratio, tol = 0.5 * ratio;
@@ -218,6 +260,47 @@ CHECK_JS = r"""(args) => {
       problems.push('S4 title shed without an aria-label');
     }
   }
+  // S5: every LED block inside its track (layout px tolerance 0.5, scale-aware)
+  let led = 0;
+  for (const t of root.querySelectorAll('.progress-track')) {
+    if (!t.getClientRects().length) continue;
+    const tb = t.getBoundingClientRect(), cs = getComputedStyle(t), k = t.offsetWidth ? tb.width / t.offsetWidth : 1;
+    const l = tb.left + parseFloat(cs.borderLeftWidth) * k, r = tb.right - parseFloat(cs.borderRightWidth) * k;
+    let out = 0;
+    for (const b of t.querySelectorAll(':scope > div > span')) { const bb = b.getBoundingClientRect(); if (bb.width && (bb.left < l - 0.5 * k || bb.right > r + 0.5 * k)) out++; }
+    if (out) { led++; if (led <= 2) problems.push(`S5 LED: ${out} blocks of row "${(t.closest('.progress-row') || t).textContent.slice(0, 18)}" outside the track`); }
+  }
+  if (led > 2) problems.push(`S5 ... ${led} LED strips outside their tracks in all`);
+  // S6: a non-chart state
+  const empty = root.querySelector('.progress-empty');
+  if (empty && args.state) {
+    const text = empty.querySelector('.progress-empty-text'), icon = empty.querySelector('.progress-empty-icon');
+    const full = args.messages[args.state];
+    const visible = !!text && text.getClientRects().length > 0;
+    const shown = visible ? text.textContent : '';
+    const name = empty.getAttribute('aria-label') || '';
+    if (args.state === 'invalid' && /\bAdd\b/.test([shown, text && text.title, name].join(' '))) problems.push('S6 bound fields with no valid row still read "Add ..."');
+    if (args.state === 'missing' && shown === args.messages.invalid) problems.push('S6 unbound fields read as "no valid values"');
+    if (shown && shown !== full && text.title !== full) problems.push(`S6 shortened message "${shown.slice(0, 24)}" lost its tooltip`);
+    if (visible && text.scrollWidth > text.clientWidth + 0.5 && (getComputedStyle(text).textOverflow !== 'ellipsis' || text.title !== full))
+      problems.push('S6 message cut without an ellipsis and tooltip');
+    const reduced = !visible || shown !== full || !(icon && icon.getClientRects().length);
+    if (reduced && name.indexOf(full) < 0) problems.push('S6 shortened state lost its full explanation from the accessible name');
+  }
+  // S7: the fit shed the list's axis: its scale rides on every row's accessible name and tooltip
+  if (card && card.classList.contains('layout-list')) {
+    const cap = Array.from(card.querySelectorAll('div')).find(e => !e.children.length && e.textContent === '% OF TARGET');
+    const rows = Array.from(card.querySelectorAll('.progress-row'));
+    if (cap && !cap.getClientRects().length && rows.length) {
+      const miss = rows.filter(r => (r.getAttribute('aria-label') || '').indexOf('scale 0 to 120% of target') < 0).length;
+      if (miss) problems.push(`S7 axis shed but ${miss} rows lack the scale in their accessible name`);
+      const tips = PBC.instances.host.receipts.tooltipShows, before = tips.length;
+      rows[0].dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 1, clientY: 1 }));
+      rows[0].dispatchEvent(new MouseEvent('mouseleave', { bubbles: true, clientX: 1, clientY: 1 }));
+      const tip = tips.length > before ? tips[tips.length - 1] : null;
+      if (!tip || !JSON.stringify(tip).includes('120% of target')) problems.push('S7 axis shed but the row tooltip lacks the scale');
+    }
+  }
   return { problems, info };
 }"""
 
@@ -251,16 +334,28 @@ PLANTS = {
                            " s.style.height = (c.clientHeight - s.offsetTop) + 'px'; }", 'S2 scrollbar overlaps'),
     'short-gridlines': ('tall-list', (588, 617), 'standards',
                         "() => { const g = document.querySelector('[data-pbc-scroller] > div:not(.progress-row)'); g.style.height = ''; g.style.bottom = '0'; }", 'S2 overlay div spans'),
+    # round 2: a non-chart message forced taller than the card; an LED strip forced 4 px wider than its track
+    'empty-message-taller': ('state-norows', (300, 200), 'standards',
+                             "() => { const c = document.querySelector('.progress-bar-card-container'); const t = document.querySelector('.progress-empty-text');"
+                             " t.style.flexShrink = '0'; t.style.height = (c.clientHeight + 20) + 'px'; }", 'S1 div.progress-bar-card-container'),
+    'led-strip-wider': ('led-hc-list', (588, 617), 'standards',
+                        "() => { document.querySelector('.progress-track > div').style.right = '-4px'; }", 'S5 LED'),
     'title-two-lines': ('sample-list', (200, 150), 'standards',
                         "() => { const t = document.querySelector('.progress-bar-card-title'); if (t) { t.style.whiteSpace = 'normal'; t.style.width = '40px'; t.style.overflowWrap = 'anywhere'; } }", 'S4 title word'),
 }
 
 
+# Desktop round 2 item 6: main with ONLY its Value Unit default changed from "kg" to none (the owner decision), so a
+# comparison with this branch's no-unit default isolates every other change. The patch must match exactly once.
+UNIT_PATCH = ('value: "kg",\n        placeholder: "kg"', 'value: "",\n        placeholder: "kg"')
+
+
 def build_ref(kind):
-    """Bundle for --bundle main|dist, built once into $PBC_OUT."""
-    out = render.OUT_ROOT / f'sb-{kind}'
-    if kind == 'main':
-        sha = subprocess.run(['git', '-C', str(REPO), 'rev-parse', 'main'], capture_output=True, text=True, check=True).stdout.strip()
+    """Bundle for --bundle main|dist, 'main-nounit' (main + the item 6 default) or 'ref:<commit>', built once into $PBC_OUT."""
+    out = render.OUT_ROOT / f'sb-{kind.replace(":", "-")}'
+    if kind in ('main', 'main-nounit') or kind.startswith('ref:'):
+        ref = kind[4:] if kind.startswith('ref:') else 'main'
+        sha = subprocess.run(['git', '-C', str(REPO), 'rev-parse', ref], capture_output=True, text=True, check=True).stdout.strip()
         bundle, stamp = out / 'out' / 'bundle' / 'visual.js', out / 'sha.txt'
         if bundle.exists() and stamp.exists() and stamp.read_text().strip() == sha:
             return bundle
@@ -269,6 +364,12 @@ def build_ref(kind):
         src.mkdir(parents=True)
         archive = subprocess.run(['git', '-C', str(REPO), 'archive', sha], capture_output=True, check=True).stdout
         subprocess.run(['tar', '-x', '-C', str(src)], input=archive, check=True)
+        if kind == 'main-nounit':
+            settings = src / 'src' / 'settings.ts'
+            text = settings.read_text()
+            if text.count(UNIT_PATCH[0]) != 1:
+                raise RuntimeError(f'main-nounit: the Value Unit default anchor matched {text.count(UNIT_PATCH[0])} times')
+            settings.write_text(text.replace(*UNIT_PATCH))
         (src / 'tests').mkdir(exist_ok=True)
         for name in ('build.cjs', 'source-loader.cjs', 'style-loader.cjs'):
             shutil.copy(HERE / name, src / 'tests' / name)
@@ -298,27 +399,43 @@ def matrix(sizes, title_modes=(True, False)):
             for size in sizes:
                 for padv in PADDINGS:
                     for title in title_modes:
-                        items.append((mode, cname, size, padv, title))
+                        items.append((mode, cname, size, padv, title, 'light'))
+        for cname, (_, _, _, themes, paddings, _) in themed_configs().items():
+            for size in sizes:
+                for padv in paddings:
+                    for title in title_modes:
+                        for theme in themes:
+                            items.append((mode, cname, size, padv, title, theme))
     return items
 
 
-def mount(page, bundle, mode, rows, objects, size, theme='light'):
+def case_name(item):
+    mode, cname, size, padv, title, theme = item
+    return f'{mode}/{cname}/{size[0]}x{size[1]}/pad{padv}/title-{"on" if title else "off"}' + ('' if theme == 'light' else f'/{theme}')
+
+
+def mount(page, bundle, mode, rows, objects, size, theme='light', extra=None):
     page.set_content(QUIRKS if mode == 'quirks' else STANDARDS)
     page.add_script_tag(path=str(bundle))
     page.add_script_tag(path=str(HERE / 'host.js'))
     w, h = size
     config = render.deep_merge({'width': w, 'height': h, 'rows': rows, 'objects': objects, 'strings': render.strings()},
                                render.THEMES[theme])
+    config.update(extra or {})
     page.evaluate('c => PBC.mountVisual(c)', config)
     page.evaluate('PBC.settle()')
 
 
 def objects_for(cname, padv, title):
-    rows, objects = configs()[cname]
+    """rows, objects, host extra, non-chart state (None for a populated card)."""
+    if cname in themed_configs():
+        rows, objects, extra, _, _, state = themed_configs()[cname]
+    else:
+        (rows, objects), extra, state = configs()[cname], {}, None
     o = render.deep_merge(objects, {'contentPadding': {s: padv for s in ('top', 'right', 'bottom', 'left')}})
     if title:
         o = render.deep_merge(o, {'titleSettings': {'showTitle': True, 'titleText': TITLE}})
-    return rows, o
+    return rows, o, extra, state
 
 
 def launch(runner):
@@ -332,20 +449,23 @@ def run_batch(batch):
     results = []
     with sync_playwright() as runner:
         browser = launch(runner)
-        for (mode, cname, size, padv, title) in items:
+        msgs = messages()
+        for item in items:
+            mode, cname, size, padv, title, theme = item
             context = browser.new_context(viewport={'width': max(size[0], 40), 'height': max(size[1], 40)}, device_scale_factor=1, reduced_motion='reduce')
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
-            rows, objects = objects_for(cname, padv, title)
+            rows, objects, extra, state = objects_for(cname, padv, title)
             try:
-                mount(page, bundle, mode, rows, objects, size)
-                r = page.evaluate(CHECK_JS, {'title': TITLE if title else None})
+                mount(page, bundle, mode, rows, objects, size, theme, extra)
+                # no data view: the host sends no objects, so no title can be drawn (main alike); S4 expects none
+                r = page.evaluate(CHECK_JS, {'title': TITLE if title and not extra.get('noDataView') else None, 'state': state, 'messages': msgs})
             except Exception as error:  # a crash is a failure, never a pass
                 r = {'problems': [f'HARNESS {error}'.splitlines()[0][:200]], 'info': {}}
             if errors:
                 r['problems'].append(f'page errors {errors[:2]}')
-            results.append({'case': f'{mode}/{cname}/{size[0]}x{size[1]}/pad{padv}/title-{"on" if title else "off"}', **r})
+            results.append({'case': case_name(item), **r})
             context.close()
         browser.close()
     return results
@@ -355,15 +475,18 @@ def run_plants(bundle):
     caught, total, lines = 0, 0, []
     with sync_playwright() as runner:
         browser = launch(runner)
+        msgs = messages()
         for name, (cname, size, mode, js, code) in PLANTS.items():
             total += 1
             context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, device_scale_factor=1, reduced_motion='reduce')
             page = context.new_page()
-            rows, objects = objects_for(cname, 8, True)
-            mount(page, bundle, mode, rows, objects, size)
-            before = page.evaluate(CHECK_JS, {'title': TITLE})['problems']
+            rows, objects, extra, state = objects_for(cname, 8, True)
+            theme = themed_configs()[cname][3][0] if cname in themed_configs() else 'light'
+            mount(page, bundle, mode, rows, objects, size, theme, extra)
+            args = {'title': TITLE, 'state': state, 'messages': msgs}
+            before = page.evaluate(CHECK_JS, args)['problems']
             page.evaluate(js)
-            after = page.evaluate(CHECK_JS, {'title': TITLE})['problems']
+            after = page.evaluate(CHECK_JS, args)['problems']
             new = [p for p in after if p not in before]
             hit = any(p.startswith(code) for p in new)
             caught += hit
@@ -395,12 +518,12 @@ def main():
         print(f'SCROLLBAR PLANTS: {caught}/{total} caught ({args.bundle})')
         sys.exit(0 if caught == total else 1)
     if args.probe:
-        items = [(mode, args.probe, size, 8, True) for mode in ('quirks', 'standards') for size in DESKTOP]
+        items = [(mode, args.probe, size, 8, True, 'light') for mode in ('quirks', 'standards') for size in DESKTOP]
     else:
         items = matrix(QUICK if args.quick else SIZES) + matrix(BELOW_MIN)
         if args.cases:
             keys = [k for k in args.cases.split(',') if k]
-            items = [i for i in items if any(k in f'{i[0]}/{i[1]}/{i[2][0]}x{i[2][1]}/pad{i[3]}/title-{"on" if i[4] else "off"}' for k in keys)]
+            items = [i for i in items if any(k in case_name(i) for k in keys)]
             if not items:
                 sys.exit(f'--cases {args.cases!r} matched no case (a dead filter is a harness error)')
     batches = [(items[i::args.jobs], bundle) for i in range(args.jobs)]

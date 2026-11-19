@@ -8,6 +8,8 @@ getFormattingModel() JSON. The intended differences are removed before comparing
   * Codex Theme > Keep report colours (codexTheme.keepReportColours, a slice shown only when a mode is forced).
 Each removal is reported ("PANE delta", "PANE fxbg") so the exclusions are shown to take away exactly those
 and no other.
+  * Desktop round 2 item 6: Value Unit's default value and placeholder ("kg"/"kg" on main, ""/"No unit" here), set
+    back to main's on this branch's bundle only and reported per model ("PANE unit"). Run without PBC_IMPLICIT_KG.
 
   python3 tests/pane_check.py        (needs node tests/build.cjs first; builds main on first run)
 Prints "PANE: N/M formatting models identical to main (Content padding card excluded)"
@@ -53,7 +55,19 @@ MODEL_JS = """() => {
       if (!window.PANE_KEEP_DISPLAY) c.revertToDefaultDescriptors = c.revertToDefaultDescriptors.filter(d => !isAdded(d));
     }
   }
-  return JSON.stringify({ model: m, all, removed, fx });
+  // Desktop round 2 item 6 (owner decision 2026-11-19): Value Unit defaults to no unit, placeholder "No unit" (main: "kg", "kg").
+  // On this branch's bundle only, exactly that pair is set back to main's so the rest of the model is compared; each one is reported.
+  const unit = [];
+  for (const c of (m.cards || [])) for (const g of (c.groups || [])) for (const s of g.slices) {
+    const p = s.control && s.control.properties, d = p && p.descriptor;
+    if (!d || d.objectName !== 'valueSettings' || d.propertyName !== 'valueUnit') continue;
+    unit.push(`value ${JSON.stringify(p.value)} placeholder ${JSON.stringify(p.placeholder)}`);
+    if (window.PANE_UNIT_HEAD && !window.PANE_KEEP_DISPLAY) {
+      if (p.value === '' && !window.PANE_UNIT_SAVED) p.value = 'kg';  // a saved unit (even "") is the report's, not the default
+      if (p.placeholder === 'No unit') p.placeholder = 'kg';
+    }
+  }
+  return JSON.stringify({ model: m, all, removed, fx, unit });
 }"""
 
 
@@ -79,7 +93,7 @@ def main_bundle():
     return bundle, sha
 
 
-def models(browser, bundle, fixtures):
+def models(browser, bundle, fixtures, head=False):
     out = {}
     for name, fx in fixtures.items():
         for variant, overlay in (('absent', {}), ('default', {'contentPadding': {'top': 8, 'right': 12, 'bottom': 8, 'left': 12}}),
@@ -92,6 +106,10 @@ def models(browser, bundle, fixtures):
             try:
                 if os.environ.get('PANE_KEEP_DISPLAY'):  # sensitivity proof: keep the one intended difference
                     page.evaluate('window.PANE_KEEP_DISPLAY = true')
+                if head:
+                    page.evaluate('window.PANE_UNIT_HEAD = true')
+                    if 'valueUnit' in config['objects'].get('valueSettings', {}):
+                        page.evaluate('window.PANE_UNIT_SAVED = true')
                 page.evaluate('c => PBC.mountVisual(c)', config)
                 page.evaluate('PBC.settle()')
                 out[f'{name}/{variant}'] = json.loads(page.evaluate(MODEL_JS))
@@ -104,7 +122,7 @@ def compare(browser):
     mb, sha = main_bundle()
     fixtures = render.load_fixtures()
     a = models(browser, mb, fixtures)
-    b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures)
+    b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures, head=True)
     diffs = [k for k in a if a[k]['model'] != b[k]['model']]
     # the delta: card uids present here and not on main, with what each removed card carries
     delta = {}
@@ -117,21 +135,26 @@ def compare(browser):
     for k in b:
         fxdelta.setdefault(tuple(b[k].get('fx', [])), []).append(k)
     leaked = [k for k in a if a[k].get('fx')]  # main must hold neither property
-    return len(a) - len(diffs), len(a), diffs + [f'{k} (main holds an added property)' for k in leaked], sha, delta, fxdelta
+    unitdelta = {}
+    for k in b:
+        unitdelta.setdefault((tuple(a[k]['unit']), tuple(b[k]['unit'])), []).append(k)
+    return len(a) - len(diffs), len(a), diffs + [f'{k} (main holds an added property)' for k in leaked], sha, delta, fxdelta, unitdelta
 
 
 def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
-        same, total, diffs, sha, delta, fxdelta = compare(browser)
+        same, total, diffs, sha, delta, fxdelta, unitdelta = compare(browser)
         browser.close()
-    print(f'PANE: {same}/{total} formatting models identical to main {sha[:7]} (Content padding card, background.show, codexTheme.keepReportColours excluded)')
+    print(f'PANE: {same}/{total} formatting models identical to main {sha[:7]} (Content padding card, background.show, codexTheme.keepReportColours excluded; Value Unit default normalised)')
     for (extra, missing, removed), keys in sorted(delta.items(), key=lambda kv: -len(kv[1])):
         excluded = ['%s(%d: %s)' % (u, len(s), ','.join(x.split('.')[1] for x in s)) for u, s in removed]
         print(f'PANE delta: {len(keys)}/{total} models: cards only here {list(extra)}, only on main {list(missing)}; excluded {excluded}')
     for fx, keys in sorted(fxdelta.items(), key=lambda kv: -len(kv[1])):
         forced = sum(1 for k in keys if k.endswith('/forced-dark'))
         print(f'PANE fxbg: {len(keys)}/{total} models ({forced} of them forced Dark) held {list(fx)}')
+    for (ma, he), keys in sorted(unitdelta.items(), key=lambda kv: -len(kv[1])):
+        print(f'PANE unit: {len(keys)}/{total} models: Value Unit on main {list(ma)}, here {list(he)} (item 6, normalised to main)')
     for d in diffs[:10]:
         print('PANE DIFF', d)
     sys.exit(0 if not diffs else 1)

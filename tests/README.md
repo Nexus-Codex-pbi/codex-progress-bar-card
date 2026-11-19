@@ -122,3 +122,32 @@ Fit order in `fitProgress` (visual.ts): content that fits is untouched (today's 
 row list the registered scroller with whole-pixel rows and a height of a whole number of lines; when not one row
 fits, the axis caption, axis, header and then the title (kept as aria-label) are shed; when still not one row
 fits, the card is drawn at the height that holds one row and scaled down (CSS transform; hit testing follows it).
+
+## Desktop round 2: LED fit, non-chart states, one-row scale, legacy classes, no default unit
+
+- Item 1 (`fitLedStrips`): a strip whose blocks run past its track (high contrast: each unlit block's 1 px border is
+  width flex cannot shrink) trades the unlit blocks' border for an inset ring (a baseline when a block is under 3 px).
+  A strip that fits keeps today's DOM. Gate rule S5 (every LED block inside its track) over `led-hc-list` /
+  `led-hc-grid` (60 rows lit 0/1/all) x padding 0/8/16/32.
+- Item 2 (`fitEmptyState`): a non-chart state that fits keeps today's DOM. Otherwise it gets `role="note"` and the full
+  explanation as its accessible name, then steps until it fits: compact panel, no icon, a one-line short message
+  (ellipsis, the full message as tooltip), title shed (card aria-label), panel padding 0, no visible message. Both
+  value roles bound and no valid row says "... have no valid values to display." Gate rule S6 and S1/S3 over the four
+  states (`state-nodataview`, `state-norows`, `state-nomax`, `state-invalid`) x light/dark/hc x padding 0/8/32.
+  `nonchart_parity.py`: where main's state fitted, DOM + PNG equal main (no valid values: DOM equal outside the text).
+- Item 3: when the fit sheds the list axis, every row's aria-label ends ", scale 0 to 120% of target" and the row
+  tooltip gains a Scale item. Gate rule S7. Keeping the axis at 90x60 would need a scale near 0.4 (axis text about
+  4 px), so it is shed.
+- Item 4 (`legacy_matrix.py`): the review's 480 inputs (5 sizes x 3 themes x 1/4/12/60 rows x list/grid/LED list/LED
+  grid x 2 page modes) vs main; every difference must fit a class in `registered_deltas.json` "classes" by its
+  mechanical test AND be listed by name; stale entries fail. `--write-registration` refuses on anything unclassed.
+- Item 5: a row window that holds every row is not registered (no `data-pbc-scroller`, `overflow-y: hidden`, no
+  snapping). Gate rule S2 gains "a registered scroller always has something to scroll".
+- Item 6 (owner decision 2026-11-19): Value Unit defaults to no unit (placeholder "No unit"). The legacy suites run
+  with `PBC_IMPLICIT_KG=1` (`render.implicit_unit`, `host.js` `PBC_IMPLICIT_UNIT`): a fixture that saved no unit gets
+  "kg" saved explicitly, which is what main drew, so they stay DOM + PNG control. `legacy_parity.py` and
+  `legacy_matrix.py` also compare head with no unit against main with only its default patched
+  (`scrollbars.build_ref('main-nounit')`) and require the same verdict. `unit_cases.py` U01-U05; `pane_check.py`
+  normalises only that default and prints `PANE unit`. Normalising " kg" out of main's DOM does NOT make the DOMs equal:
+  the value column is sized to the text with its unit (97 px -> 96 px on list light narrow).
+- `desktop1_mutations.sh` r2-* mutants; `MUT_ONLY=<regex>` runs a subset.
