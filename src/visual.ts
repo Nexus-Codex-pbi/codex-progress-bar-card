@@ -122,6 +122,11 @@ export class Visual implements IVisual {
     private trackWidth = 0;
     private fitScaled = false;
     private fitLabelled = false;
+    /** Desktop round 2: the LED strips drawn this frame (fitLedStrips), whether the fit shed the list's axis
+     *  (its scale then rides on every row's accessible name and tooltip) and whether both value roles are bound. */
+    private ledStrips: HTMLElement[] = [];
+    private axisShed = false;
+    private rolesBound = false;
 
     private get gridTemplate(): string {
         return this.compactRows ? "minmax(0, 1fr)" : `90px minmax(0, 1fr) ${this.valuesWidth}px`;
@@ -305,6 +310,9 @@ export class Visual implements IVisual {
 
             this.releaseRowListeners();
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
+            this.ledStrips = [];
+            this.axisShed = false;
+            this.rolesBound = false;
             this.resetFit();
             this.applyContentPadding();
             // NOTE: the corner-bracket elements are re-appended at the very
@@ -322,14 +330,15 @@ export class Visual implements IVisual {
 
             const dataView: DataView = options.dataViews?.[0];
             if (!dataView?.categorical) {
-                this.renderEmptyState(hc);
+                this.renderEmptyState(hc, false);
                 this.events.renderingFinished(options);
                 return;
             }
 
             const rows = this.parseData(dataView);
             if (rows.length === 0) {
-                this.renderEmptyState(hc);
+                // both value roles bound and still no row: the fields hold no valid values (not "add the fields")
+                this.renderEmptyState(hc, this.rolesBound);
                 this.events.renderingFinished(options);
                 return;
             }
@@ -606,8 +615,53 @@ export class Visual implements IVisual {
      *  3. not one whole row fits: shed the axis caption, axis, header, then the title (kept as the card's
      *     aria-label), in that order;
      *  4. still not one row: draw at the smallest size that holds one row and scale down to the card
-     *     (the Annotated Trend / Control Chart pattern; hit testing follows the CSS transform). */
+     *     (the Annotated Trend / Control Chart pattern; hit testing follows the CSS transform).
+     *  Then (Desktop round 2): a shed axis keeps its scale on every row's accessible name (and tooltip, see
+     *  renderRow), and every LED strip is fitted inside its track at its final width. */
     private fitProgress(rowsWrap: HTMLElement, gridlines: HTMLElement | null, sheddable: (HTMLElement | null)[]): void {
+        this.fitRows(rowsWrap, gridlines, sheddable);
+        if (this.axisShed) {
+            for (const r of Array.from(rowsWrap.children)) {
+                if (!r.classList.contains("progress-row")) continue;
+                r.setAttribute("aria-label", `${r.getAttribute("aria-label") || ""}, ${this.scaleText()}`);
+            }
+        }
+        this.fitLedStrips();
+    }
+
+    /** The list axis in words, for a card too small to draw it (item 3): its range and what it measures. */
+    private scaleText(): string {
+        return `scale 0 to ${SCALE}% of target`;
+    }
+
+    /** Every LED block inside its track (Desktop round 2, item 1). A high-contrast unlit block's 1 px border
+     *  is width the flex row cannot shrink, so on a narrow track 24 bordered blocks and their gaps ran past the
+     *  track and were clipped. Only a strip that overflows changes (a strip that fits keeps today's DOM): its
+     *  unlit blocks trade the border (layout width) for an inset ring (paint only), or for a baseline when a
+     *  block is too narrow for a ring to read as hollow beside a lit one. Measured at the final width (after
+     *  the scroller's scrollbar and any scale-down), in layout px. */
+    private fitLedStrips(): void {
+        for (const strip of this.ledStrips) {
+            const blocks = Array.from(strip.children) as HTMLElement[];
+            if (!strip.isConnected || !blocks.length) continue;
+            const box = strip.getBoundingClientRect();
+            const k = strip.offsetWidth ? box.width / strip.offsetWidth : 1;
+            const outside = (b: HTMLElement): boolean => {
+                const r = b.getBoundingClientRect();
+                return r.left < box.left - 0.01 * k || r.right > box.right + 0.01 * k;
+            };
+            if (!blocks.some(outside)) continue;
+            const ringed = blocks.filter((b) => b.style.borderStyle && b.style.borderStyle !== "none");
+            const inks = ringed.map((b) => b.style.borderColor);
+            ringed.forEach((b) => b.style.removeProperty("border"));
+            const w = blocks[0].getBoundingClientRect().width / k;
+            ringed.forEach((b, i) => {
+                b.style.boxShadow = w >= 3 ? `inset 0 0 0 1px ${inks[i]}` : `inset 0 -1px 0 0 ${inks[i]}`;
+            });
+        }
+    }
+
+    private fitRows(rowsWrap: HTMLElement, gridlines: HTMLElement | null, sheddable: (HTMLElement | null)[]): void {
         const c = this.container;
         const title = this.fitTitle();
         if (c.scrollHeight <= c.clientHeight) return;
@@ -643,11 +697,13 @@ export class Visual implements IVisual {
             return client - other;
         };
         let lines = measure();
+        const axisParts = sheddable.slice(0, 2).filter((e): e is HTMLElement => !!e);
         const shed = sheddable.filter((e): e is HTMLElement => !!e && e.isConnected);
         if (title) shed.push(title);
         let avail = space();
         while (avail < lines[0].bottom && shed.length) {
             const e = shed.shift() as HTMLElement;
+            if (axisParts.includes(e)) this.axisShed = true;
             if (e === title) {
                 c.setAttribute("aria-label", title.textContent || "");
                 this.fitLabelled = true;
@@ -732,6 +788,14 @@ export class Visual implements IVisual {
         if (gridlines) {
             gridlines.style.removeProperty("bottom");
             gridlines.style.height = `${rowsWrap.scrollHeight}px`;
+        }
+        // item 5: a window that holds every row has nothing to scroll; it keeps its whole-row height but is no
+        // longer the registered scroller (no registration, no snapping, nothing that could paint a track)
+        if (rowsWrap.scrollHeight <= rowsWrap.clientHeight) {
+            rowsWrap.removeAttribute("data-pbc-scroller");
+            rowsWrap.style.overflowY = "hidden";
+            rowsWrap.style.removeProperty("scroll-snap-type");
+            for (const r of rows) r.style.removeProperty("scroll-snap-align");
         }
     }
 
@@ -939,6 +1003,7 @@ export class Visual implements IVisual {
             if (roles["sortOrder"]) sortOrderCol = col;
         }
 
+        this.rolesBound = !!currentValueCol && !!maxValueCol;
         if (!currentValueCol || !maxValueCol) {
             return [];
         }
@@ -1358,6 +1423,7 @@ export class Visual implements IVisual {
                 blocksEl.appendChild(block);
             }
             track.appendChild(blocksEl);
+            this.ledStrips.push(blocksEl);
         } else {
             const fill = document.createElement("div");
             fill.className = "progress-fill";
@@ -1532,6 +1598,10 @@ export class Visual implements IVisual {
             if (row.label) {
                 tooltipItems.push({ displayName: "Label", value: row.label });
             }
+            // item 3: the card was too small for the axis, so the tooltip states its scale
+            if (this.axisShed) {
+                tooltipItems.push({ displayName: "Scale", value: `0 to ${SCALE}% of target` });
+            }
             this.tooltipService.show({
                 coordinates: [e.clientX, e.clientY],
                 isTouchEvent: false,
@@ -1649,9 +1719,11 @@ export class Visual implements IVisual {
         return unit ? `${text} ${unit}` : text;
     }
 
-    /** Render empty state placeholder */
-    private renderEmptyState(hc: ReturnType<typeof applyHighContrast>): void {
+    /** Render the non-chart state: the value fields are not bound (or there is no data view), or both are bound
+     *  and no row holds a valid reading (`noValidValues`). */
+    private renderEmptyState(hc: ReturnType<typeof applyHighContrast>, noValidValues: boolean): void {
         this.container.className = "progress-bar-card-container";
+        const t = (key: string): string => this.localizationManager.getDisplayName(key);
         const empty = document.createElement("div");
         empty.className = "progress-empty";
 
@@ -1662,15 +1734,15 @@ export class Visual implements IVisual {
 
         const textEl = document.createElement("div");
         textEl.className = "progress-empty-text";
-        textEl.appendChild(document.createTextNode(this.localizationManager.getDisplayName("Visual_EmptyState_Prefix")));
+        if (!noValidValues) textEl.appendChild(document.createTextNode(t("Visual_EmptyState_Prefix")));
         const b1 = document.createElement("strong");
-        b1.textContent = this.localizationManager.getDisplayName("Visual_Field_CurrentValue");
+        b1.textContent = t("Visual_Field_CurrentValue");
         textEl.appendChild(b1);
-        textEl.appendChild(document.createTextNode(" " + this.localizationManager.getDisplayName("Visual_EmptyState_And") + " "));
+        textEl.appendChild(document.createTextNode(" " + t("Visual_EmptyState_And") + " "));
         const b2 = document.createElement("strong");
-        b2.textContent = this.localizationManager.getDisplayName("Visual_Field_MaxValue");
+        b2.textContent = t("Visual_Field_MaxValue");
         textEl.appendChild(b2);
-        textEl.appendChild(document.createTextNode(" " + this.localizationManager.getDisplayName("Visual_EmptyState_Suffix")));
+        textEl.appendChild(document.createTextNode(" " + t(noValidValues ? "Visual_NoValid_Suffix" : "Visual_EmptyState_Suffix")));
         empty.appendChild(textEl);
 
         if (this.isHighContrast) {
@@ -1707,6 +1779,61 @@ export class Visual implements IVisual {
             muted: true,
         });
         this.cornerSignature?.elements.forEach((el) => this.container.appendChild(el));
+        const message = textEl.textContent || "";
+        this.fitEmptyState(empty, iconEl, textEl, message,
+            noValidValues ? `${message} ${t("Visual_NoValid_Detail")}` : message,
+            t(noValidValues ? "Visual_NoValid_Short" : "Visual_EmptyState_Short"));
+    }
+
+    /** Non-chart states never scroll the card (Desktop round 2, item 2). A message that fits keeps today's DOM.
+     *  Otherwise the full explanation becomes the state's accessible name and the state steps down until it
+     *  fits: a compact panel, no icon, a shorter one-line message (ellipsis, the full message as its tooltip),
+     *  the title shed (kept as the card's aria-label), no panel padding, and last no visible message. Every
+     *  step leaves each piece of text whole or absent. */
+    private fitEmptyState(empty: HTMLElement, iconEl: HTMLElement, textEl: HTMLElement, message: string, explanation: string, short: string): void {
+        const c = this.container;
+        const fits = (): boolean => c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth;
+        if (fits()) return;
+        empty.setAttribute("role", "note");
+        empty.setAttribute("aria-label", explanation);
+        const title = this.fitTitle();
+        const steps: Array<() => void> = [
+            () => { empty.style.padding = "4px 0"; empty.style.gap = "4px"; },
+            () => { iconEl.style.display = "none"; },
+            () => {
+                textEl.textContent = short;
+                textEl.title = message;
+                textEl.style.whiteSpace = "nowrap";
+                textEl.style.overflow = "hidden";
+                textEl.style.textOverflow = "ellipsis";
+                textEl.style.maxWidth = "100%";
+                textEl.style.alignSelf = "stretch";
+            },
+            () => {
+                if (!title) return;
+                c.setAttribute("aria-label", title.textContent || "");
+                this.fitLabelled = true;
+                title.style.display = "none";
+            },
+            () => { empty.style.padding = "0"; },
+            () => { textEl.style.display = "none"; },
+        ];
+        for (const step of steps) {
+            if (fits()) break;
+            step();
+        }
+        // below the corner signature's own size (about 52 px) nothing is left to shed: draw at the height
+        // that holds it and scale down to the card, as the populated card does (fitRows)
+        if (!fits()) {
+            const boxW = this.target.clientWidth || c.offsetWidth, boxH = this.target.clientHeight || c.offsetHeight;
+            const needed = Math.max(c.scrollHeight, boxH);
+            const scale = Math.min(1, boxH / needed);
+            c.style.width = `${boxW / scale}px`;
+            c.style.height = `${needed}px`;
+            c.style.transformOrigin = "0 0";
+            c.style.transform = `scale(${scale})`;
+            this.fitScaled = true;
+        }
     }
 
     public destroy(): void {
