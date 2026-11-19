@@ -672,18 +672,23 @@ export class Visual implements IVisual {
             if (c.scrollHeight <= c.clientHeight) return;
             avail = space();
         }
-        const keepClear = (): void => {
-            // the scrollbar strip keeps clear of the corner signature's painted strokes: the strip moves
-            // inward past a stroke it would otherwise cross
+        const keepClear = (): number => {
+            // the scrollbar strip keeps clear of the corner signature's painted strokes, whichever costs less:
+            // the list moves inward past a stroke (a vertical stroke), or ends above it (a horizontal stroke).
+            // Returns the px the list must end higher.
             const box = rowsWrap.getBoundingClientRect(), k = ratio();
-            const bar = (rowsWrap.offsetWidth - rowsWrap.clientWidth) * k;
-            let shift = 0;
+            const bar = (rowsWrap.offsetWidth - rowsWrap.clientWidth) * k, bottom = box.top + avail * k;
+            let shift = 0, lift = 0;
             for (const r of this.signatureStrokes()) {
-                if (r.left < box.right && r.right > box.right - bar && r.bottom > box.top && r.top < box.bottom)
-                    shift = Math.max(shift, (box.right - r.left) / k);
+                if (!(r.left < box.right && r.right > box.right - bar && r.bottom > box.top && r.top < bottom)) continue;
+                const inward = (box.right - r.left) / k, up = (bottom - r.top) / k;
+                if (r.top > box.top && up < inward) lift = Math.max(lift, up);
+                else shift = Math.max(shift, inward);
             }
             if (shift > 0) rowsWrap.style.marginRight = `${Math.ceil(shift)}px`;
+            return Math.ceil(lift);
         };
+        let room = avail;
         rowsWrap.setAttribute("data-pbc-scroller", "");
         rowsWrap.style.overflowX = "hidden";
         for (let pass = 0; ; pass++) {
@@ -693,25 +698,25 @@ export class Visual implements IVisual {
             rowsWrap.style.removeProperty("height");
             rowsWrap.style.removeProperty("margin-right");
             for (const r of rows) r.style.removeProperty("height");
-            keepClear();
+            room = avail - keepClear();
             for (const r of rows) {
                 const h = Math.ceil(r.getBoundingClientRect().height / ratio() - 0.01);
                 r.style.boxSizing = "border-box";
                 r.style.height = `${h}px`;
             }
             rowsWrap.style.overflowY = "auto";
-            rowsWrap.style.height = `${Math.max(1, avail)}px`;
+            rowsWrap.style.height = `${Math.max(1, room)}px`;
             lines = measure();
             // the narrower scroller can make the first row taller than the space: draw taller, scale again
-            if (lines[0].bottom <= avail + 0.01 || pass >= 3) break;
-            scaleTo(Math.ceil(c.offsetHeight - avail + lines[0].bottom) + 1);
+            if (lines[0].bottom <= room + 0.01 || pass >= 3) break;
+            scaleTo(Math.ceil(c.offsetHeight - room + lines[0].bottom) + 1);
             avail = space();
         }
         // the largest whole number of lines; the height includes the gap after the last whole line when it
         // fits, so the end of the scroll lands on a line boundary too
         let k = 1;
-        while (k < lines.length && lines[k].bottom <= avail + 0.01) k++;
-        const candidates = [k < lines.length ? lines[k].top : lines[k - 1].bottom, lines[k - 1].bottom].filter(h => h <= avail + 0.01);
+        while (k < lines.length && lines[k].bottom <= room + 0.01) k++;
+        const candidates = [k < lines.length ? lines[k].top : lines[k - 1].bottom, lines[k - 1].bottom].filter(h => h <= room + 0.01);
         rowsWrap.style.scrollSnapType = "y mandatory";
         for (const r of rows) r.style.scrollSnapAlign = "start";
         const whole = (): boolean => {

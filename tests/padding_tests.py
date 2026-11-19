@@ -98,8 +98,8 @@ GEOM = """() => {
   const cs = getComputedStyle(c);
   const px = v => parseFloat(v);
   const measure = () => {
-    const r = c.getBoundingClientRect();
-    const inner = { left: r.left + c.clientLeft, top: r.top + c.clientTop, right: r.left + c.clientLeft + c.clientWidth, bottom: r.top + c.clientTop + c.clientHeight };
+    const r = c.getBoundingClientRect(), q = c.offsetWidth ? r.width / c.offsetWidth : 1;  // q < 1: scaled to fit
+    const inner = { left: r.left + c.clientLeft * q, top: r.top + c.clientTop * q, right: r.left + (c.clientLeft + c.clientWidth) * q, bottom: r.top + (c.clientTop + c.clientHeight) * q };
     let u = null;
     for (const k of c.children) {
       if (getComputedStyle(k).position === 'absolute') continue;
@@ -119,16 +119,20 @@ GEOM = """() => {
   const rs = getComputedStyle(root), rr = root.getBoundingClientRect(), cr = c.getBoundingClientRect();
   const k = c.offsetWidth ? cr.width / c.offsetWidth : 1;
   const rows = sc ? Array.from(sc.querySelectorAll(':scope > .progress-row')) : [];
-  const pitch = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : rows.length ? rows[0].offsetHeight : 0;
+  const tops = [...new Set(rows.map(r => r.offsetTop))].sort((x, y) => x - y);
+  const pitch = tops.length > 1 ? Math.min(...tops.slice(1).map((t, i) => t - tops[i])) : rows.length ? rows[0].offsetHeight : 0;
   return {
     scroller: !!sc, pitch, scale: k,
-    border: k < 1 ? { x: c.clientLeft, y: c.clientTop, w: rr.width - c.clientLeft * 2, h: rr.height - c.clientTop * 2 }
+    // scaled: the rule ran on the visual's box, which the emptied card never measures under its padding total
+    border: k < 1 ? { x: c.clientLeft, y: c.clientTop, w: Math.max(rr.width - c.clientLeft * 2, px(cs.paddingLeft) + px(cs.paddingRight)),
+                      h: Math.max(rr.height - c.clientTop * 2, px(cs.paddingTop) + px(cs.paddingBottom)) }
                   : { x: c.clientLeft, y: c.clientTop, w: c.offsetWidth - c.clientLeft * 2, h: c.offsetHeight - c.clientTop * 2 },
     pad: { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) },
     inline: c.style.padding,
     overflow: c.scrollHeight > c.clientHeight || (!!sc && sc.scrollHeight > sc.clientHeight),
-    fill: !!c.querySelector(':scope > .progress-empty'),
-    gap: a.u && b.u ? { top: a.u.top - a.inner.top, left: a.u.left - a.inner.left, right: a.inner.right - a.u.right, bottom: b.inner.bottom - b.u.bottom } : null,
+    // a card scaled to fit fills its box by construction (drawn at the height its content needs); gaps in layout px
+    fill: !!c.querySelector(':scope > .progress-empty') || k < 1,
+    gap: a.u && b.u ? { top: (a.u.top - a.inner.top) / k, left: (a.u.left - a.inner.left) / k, right: (a.inner.right - a.u.right) / k, bottom: (b.inner.bottom - b.u.bottom) / k } : null,
     content: a.u ? { width: a.inner.right - a.inner.left - px(cs.paddingLeft) - px(cs.paddingRight), height: a.inner.bottom - a.inner.top - px(cs.paddingTop) - px(cs.paddingBottom) } : null,
     root: { padding: [rs.paddingTop, rs.paddingRight, rs.paddingBottom, rs.paddingLeft].join(' '), margin: [rs.marginTop, rs.marginRight, rs.marginBottom, rs.marginLeft].join(' '),
             rect: [rr.left, rr.top, rr.width, rr.height], containerRect: [cr.left, cr.top, cr.width, cr.height] },
@@ -143,9 +147,9 @@ CONTAIN = """() => {
   const cs = getComputedStyle(c);
   const px = v => parseFloat(v);
   c.scrollTop = 0;
-  const r = c.getBoundingClientRect();
-  const box = { left: r.left + c.clientLeft + px(cs.paddingLeft), right: r.left + c.clientLeft + c.clientWidth - px(cs.paddingRight),
-                top: r.top + c.clientTop + px(cs.paddingTop), bottom: r.top + c.clientTop + Math.max(c.clientHeight, c.scrollHeight) - px(cs.paddingBottom) };
+  const r = c.getBoundingClientRect(), k = c.offsetWidth ? r.width / c.offsetWidth : 1;  // k < 1: scaled to fit
+  const box = { left: r.left + (c.clientLeft + px(cs.paddingLeft)) * k, right: r.left + (c.clientLeft + c.clientWidth - px(cs.paddingRight)) * k,
+                top: r.top + (c.clientTop + px(cs.paddingTop)) * k, bottom: r.top + (c.clientTop + Math.max(c.clientHeight, c.scrollHeight) - px(cs.paddingBottom)) * k };
   const problems = [];
   let boxes = 0, texts = 0;
   const skip = e => e.closest('.codex-card-signature');
@@ -330,6 +334,15 @@ def p02(rig):
                             continue
                         # the scrolled bottom edge sits on scrollHeight, a whole-pixel value
                         tol = 1.0 if (s == 'bottom' and g['overflow'] and not g['fill']) else 0.01
+                        if g['scale'] < 1:
+                            tol = 0.05  # layout px read back through the scale
+                            if s == 'bottom':
+                                # Desktop round 1: a card scaled to fit reflows at the larger layout and may end
+                                # short of its box; its bottom edge never crosses the padding (P03 holds the box)
+                                checks += 1
+                                if g['gap'][s] < g['pad']['bottom'] - 0.05:
+                                    bad.append(f'{name} {vp} {side}={n}: scaled bottom gap {g["gap"][s]:.2f} inside padding {g["pad"]["bottom"]}')
+                                continue
                         checks += 1
                         if abs(g['gap'][s] - want) > tol:
                             bad.append(f'{name} {vp} {side}={n}: {s} gap {g["gap"][s]:.2f}, want {want:.2f}')

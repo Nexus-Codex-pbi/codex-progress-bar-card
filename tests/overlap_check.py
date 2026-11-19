@@ -24,7 +24,8 @@ JS = """() => {
   if (!card) return { problems: ['no .progress-bar-card-container rendered'], texts: 0, ellipsised: 0 };
   const cs = getComputedStyle(card), px = v => parseFloat(v);
   const cb = card.getBoundingClientRect();
-  const left = cb.left + card.clientLeft + px(cs.paddingLeft), right = cb.left + card.clientLeft + card.clientWidth - px(cs.paddingRight);
+  const k = card.offsetWidth ? cb.width / card.offsetWidth : 1;  // Desktop round 1: k < 1 when scaled to fit
+  const left = cb.left + (card.clientLeft + px(cs.paddingLeft)) * k, right = cb.left + (card.clientLeft + card.clientWidth - px(cs.paddingRight)) * k;
   const problems = [];
   const leaves = Array.from(card.querySelectorAll('*')).filter(e => !e.closest('.codex-card-signature') &&
     Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent.trim()));

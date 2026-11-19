@@ -88,7 +88,9 @@ NEEDS_FIT_JS = """() => {
   const t = c.querySelector(':scope > .progress-bar-card-title');
   if (!t) return false;
   const o = t.style.overflowWrap; t.style.overflowWrap = 'normal';
-  const wide = t.scrollWidth > t.clientWidth + 1; t.style.overflowWrap = o;
+  const range = document.createRange(); range.selectNodeContents(t);
+  const edge = t.getBoundingClientRect().left + t.clientLeft + t.clientWidth - parseFloat(getComputedStyle(t).paddingRight);
+  const wide = Array.from(range.getClientRects()).some(r => r.right > edge + 0.01); t.style.overflowWrap = o;
   return wide;
 }"""
 

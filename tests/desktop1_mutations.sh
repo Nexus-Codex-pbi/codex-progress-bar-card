@@ -57,8 +57,7 @@ mutate i2-height-not-whole $V 'rowsWrap.style.height = `${h}px`;
             if (whole()) break;' 'rowsWrap.style.height = `${avail}px`;
             break;' 'S2 at scrollTop' $SB standards/tall-list/400x300/pad16/title-on,standards/grid/400x300/pad16/title-on
 mutate i2-fractional-rows $V 'r.style.height = `${h}px`;' 'void h;' 'S2 at scrollTop|S3 ' $SB standards/grid --quick
-mutate i2-strip-over-bracket $V '        keepClear();
-' '' 'S2 scrollbar overlaps' $SB standards/tall-list/300x200/pad0,standards/grid/300x200/pad0
+mutate i2-strip-over-bracket $V 'room = avail - keepClear();' 'room = avail; void keepClear;' 'S2 scrollbar overlaps' $SB standards/tall-list/300x200/pad0,standards/grid/300x200/pad0
 mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}px`;' 'void 0;' 'S2 overlay' $SB standards/tall-list/588x617/pad16/title-on
 mutate i2-scroller-always-paints-track $V 'rowsWrap.style.overflowY = "auto";
             rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
