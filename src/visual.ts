@@ -75,6 +75,16 @@ const PCT_DISPLAY_LIMIT = 999;
 const QUANTISED_BLOCKS = 24;
 const MIN_TRACK_WIDTH = 80;
 
+/** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
+ *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
+ *  digits and separators never matches (it would match the number itself). */
+function modelPrintsUnit(formatted: string, unit: string): boolean {
+    const u = unit.trim();
+    if (!u || /^[\d.,\s]+$/.test(u)) return false;
+    const body = formatted.trim().replace(/^[-(]+/, "").replace(/\)+$/, "").trim();
+    return body.endsWith(u) || body.startsWith(u);
+}
+
 // Luminance-based theme pick now comes from the shared surfaceTone() helper
 // (src/shared/colorHelpers.ts) — same Rec.601 weights and same 0.55
 // threshold this file used locally, so opaque surfaces resolve identically.
@@ -1553,8 +1563,6 @@ export class Visual implements IVisual {
         }
 
         if (valueSettings.showValues.value) {
-            const unit = valueSettings.valueUnit.value || "";
-            const unitSuffix = unit ? ` ${unit}` : "";
             const sub = document.createElement("div");
             sub.style.fontSize = `${valFontSize}px`;
             sub.style.fontFamily = valuesFontFamily;
@@ -1563,7 +1571,8 @@ export class Visual implements IVisual {
             sub.style.textDecoration = valuesDecoration;
             sub.style.color = subValueColor;
             sub.style.fontFeatureSettings = TABULAR_NUMS;
-            sub.textContent = `${this.formatReading(row.currentValue, row.currentFormat)} / ${this.formatReading(row.maxValue, row.maxFormat)}${unitSuffix}`;
+            // one formatter for the pair, the tooltip and the accessible name (review 2 finding 2)
+            sub.textContent = `${this.formatReading(row.currentValue, row.currentFormat)} / ${this.formatReading(row.maxValue, row.maxFormat, true)}`;
             valueWrap.appendChild(sub);
         }
         grid.appendChild(valueWrap);
@@ -1709,14 +1718,18 @@ export class Visual implements IVisual {
     private formatReading(value: number, format: string | undefined, includeUnit = false): string {
         const settings = this.formattingSettings.valueSettingsCard;
         const prefix = settings.valuePrefix.value || "";
-        let text = formatModelNumber(value, format, this.host.locale);
+        const formatted = formatModelNumber(value, format, this.host.locale);
+        let text = formatted;
         // A model currency symbol and the same explicit prefix are one unit.
         const unsigned = text.startsWith("-") ? text.slice(1) : text;
         if (prefix && !unsigned.startsWith(prefix)) {
             text = text.startsWith("-") ? `-${prefix}${unsigned}` : `${prefix}${text}`;
         }
         const unit = includeUnit ? settings.valueUnit.value : "";
-        return unit ? `${text} ${unit}` : text;
+        // Review 2 finding 2: a saved unit the model format already prints (`0.0%` with unit "%", `0.0" kg"`
+        // with "kg") is printed once. The match is on the model's own text, trimmed and case-sensitive; a unit
+        // on a unitless model still prints.
+        return unit && !modelPrintsUnit(formatted, unit) ? `${text} ${unit}` : text;
     }
 
     /** Render the non-chart state: the value fields are not bound (or there is no data view), or both are bound
