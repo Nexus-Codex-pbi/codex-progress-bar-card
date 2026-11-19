@@ -7,6 +7,7 @@
     "Visual_Field_MaxValue": "Max Value",
     "Visual_EmptyState_And": "and",
     "Visual_EmptyState_Suffix": "fields to display progress bars.",
+    "Visual_EmptyState_SuffixOne": "field to display progress bars.",
     "Visual_EmptyState_Short": "Add Current Value and Max Value",
     "Visual_NoValid_Suffix": "have no valid values to display.",
     "Visual_NoValid_Short": "No valid values",

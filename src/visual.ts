@@ -137,6 +137,9 @@ export class Visual implements IVisual {
     private ledStrips: HTMLElement[] = [];
     private axisShed = false;
     private rolesBound = false;
+    /** Review 2 finding 4: which value role is bound, kept apart so the setup message names only the missing one. */
+    private currentBound = false;
+    private maxBound = false;
 
     private get gridTemplate(): string {
         return this.compactRows ? "minmax(0, 1fr)" : `90px minmax(0, 1fr) ${this.valuesWidth}px`;
@@ -323,6 +326,7 @@ export class Visual implements IVisual {
             this.ledStrips = [];
             this.axisShed = false;
             this.rolesBound = false;
+            this.currentBound = this.maxBound = false;
             this.resetFit();
             this.applyContentPadding();
             // NOTE: the corner-bracket elements are re-appended at the very
@@ -1013,7 +1017,9 @@ export class Visual implements IVisual {
             if (roles["sortOrder"]) sortOrderCol = col;
         }
 
-        this.rolesBound = !!currentValueCol && !!maxValueCol;
+        this.currentBound = !!currentValueCol;
+        this.maxBound = !!maxValueCol;
+        this.rolesBound = this.currentBound && this.maxBound;
         if (!currentValueCol || !maxValueCol) {
             return [];
         }
@@ -1747,28 +1753,42 @@ export class Visual implements IVisual {
 
         const textEl = document.createElement("div");
         textEl.className = "progress-empty-text";
+        // Review 2 finding 4: one value role bound names only the missing one (full, short and accessible
+        // message alike); nothing bound keeps today's prompt.
+        const missingOne = !noValidValues && this.currentBound !== this.maxBound
+            ? t(this.currentBound ? "Visual_Field_MaxValue" : "Visual_Field_CurrentValue") : null;
         if (!noValidValues) textEl.appendChild(document.createTextNode(t("Visual_EmptyState_Prefix")));
-        const b1 = document.createElement("strong");
-        b1.textContent = t("Visual_Field_CurrentValue");
-        textEl.appendChild(b1);
-        textEl.appendChild(document.createTextNode(" " + t("Visual_EmptyState_And") + " "));
-        const b2 = document.createElement("strong");
-        b2.textContent = t("Visual_Field_MaxValue");
-        textEl.appendChild(b2);
-        textEl.appendChild(document.createTextNode(" " + t(noValidValues ? "Visual_NoValid_Suffix" : "Visual_EmptyState_Suffix")));
+        const fields: HTMLElement[] = [];
+        if (missingOne) {
+            const only = document.createElement("strong");
+            only.textContent = missingOne;
+            textEl.appendChild(only);
+            fields.push(only);
+            textEl.appendChild(document.createTextNode(" " + t("Visual_EmptyState_SuffixOne")));
+        } else {
+            const b1 = document.createElement("strong");
+            b1.textContent = t("Visual_Field_CurrentValue");
+            textEl.appendChild(b1);
+            textEl.appendChild(document.createTextNode(" " + t("Visual_EmptyState_And") + " "));
+            const b2 = document.createElement("strong");
+            b2.textContent = t("Visual_Field_MaxValue");
+            textEl.appendChild(b2);
+            fields.push(b1, b2);
+            textEl.appendChild(document.createTextNode(" " + t(noValidValues ? "Visual_NoValid_Suffix" : "Visual_EmptyState_Suffix")));
+        }
         empty.appendChild(textEl);
 
         if (this.isHighContrast) {
             iconEl.style.color = this.colorPalette.foreground.value;
             iconEl.style.opacity = "1";
             textEl.style.color = this.colorPalette.foreground.value;
-            [b1, b2].forEach(field => field.style.color = this.colorPalette.foreground.value);
+            fields.forEach(field => field.style.color = this.colorPalette.foreground.value);
         } else {
             const ink = this.mutedOn(this.themeBaseHex);
             iconEl.style.color = ink;
             iconEl.style.opacity = "1";
             textEl.style.color = ink;
-            [b1, b2].forEach(field => field.style.color = ink);
+            fields.forEach(field => field.style.color = ink);
         }
 
         this.container.appendChild(empty);
@@ -1795,7 +1815,7 @@ export class Visual implements IVisual {
         const message = textEl.textContent || "";
         this.fitEmptyState(empty, iconEl, textEl, message,
             noValidValues ? `${message} ${t("Visual_NoValid_Detail")}` : message,
-            t(noValidValues ? "Visual_NoValid_Short" : "Visual_EmptyState_Short"));
+            missingOne ? `${t("Visual_EmptyState_Prefix")}${missingOne}` : t(noValidValues ? "Visual_NoValid_Short" : "Visual_EmptyState_Short"));
     }
 
     /** Non-chart states never scroll the card (Desktop round 2, item 2). A message that fits keeps today's DOM.
