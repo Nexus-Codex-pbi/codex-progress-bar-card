@@ -78,6 +78,14 @@ const MIN_TRACK_WIDTH = 80;
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
  *  digits and separators never matches (it would match the number itself). */
+/** The list axis's tick step for a track width (0..SCALE); its labels number SCALE / step + 1, none below 40 px. */
+function axisStep(trackWidth: number): number {
+    return trackWidth < 180 ? (trackWidth < 60 ? SCALE : 60) : 20;
+}
+function axisTickCount(trackWidth: number): number {
+    return trackWidth < 40 ? 0 : Math.floor(SCALE / axisStep(trackWidth)) + 1;
+}
+
 function modelPrintsUnit(formatted: string, unit: string): boolean {
     const u = unit.trim();
     if (!u || /^[\d.,\s]+$/.test(u)) return false;
@@ -451,7 +459,10 @@ export class Visual implements IVisual {
                 }
             }
             this.valuesWidth = Math.min(280, this.valuesWidth);
-            this.compactRows = rowWidth - 118 - this.valuesWidth < MIN_TRACK_WIDTH;
+            // Review 2 finding 8 (owner rule: a larger card never shows less): in list layout the compact
+            // treatment holds until the wider layout's track keeps as many axis ticks as the compact track does.
+            this.compactRows = rowWidth - 118 - this.valuesWidth < MIN_TRACK_WIDTH
+                || (layout === "list" && axisTickCount(rowWidth - 118 - this.valuesWidth) < axisTickCount(rowWidth));
             this.trackWidth = this.compactRows ? rowWidth : rowWidth - 118 - this.valuesWidth;
 
             // ─── v2 header row (list layout only): "Segment" / "Actual /
@@ -991,7 +1002,7 @@ export class Visual implements IVisual {
         row.style.flexShrink = "0";
 
         const muted = this.isHighContrast ? this.colorPalette.foreground.value : this.mutedOn(this.themeBaseHex);
-        const step = this.trackWidth < 180 ? (this.trackWidth < 60 ? SCALE : 60) : 20;
+        const step = axisStep(this.trackWidth);
         for (let v = 0; v <= SCALE; v += step) {
             const label = document.createElement("span");
             label.textContent = String(v);
