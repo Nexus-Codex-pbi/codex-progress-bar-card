@@ -120,6 +120,8 @@ export class Visual implements IVisual {
     private compactRows = false;
     private valuesWidth = 96;
     private trackWidth = 0;
+    private fitScaled = false;
+    private fitLabelled = false;
 
     private get gridTemplate(): string {
         return this.compactRows ? "minmax(0, 1fr)" : `90px minmax(0, 1fr) ${this.valuesWidth}px`;
@@ -303,6 +305,7 @@ export class Visual implements IVisual {
 
             this.releaseRowListeners();
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
+            this.resetFit();
             this.applyContentPadding();
             // NOTE: the corner-bracket elements are re-appended at the very
             // end of this method (after title/rows/axis/axis-titles-wrap),
@@ -409,8 +412,10 @@ export class Visual implements IVisual {
             // .prow.phead — the design's own "axis + titles" ask. Skipped
             // in grid layout, which has no equivalent in the design board
             // (each row is already its own mini-card there).
+            let headerEl: HTMLElement | null = null;
             if (layout === "list" && !this.compactRows) {
-                this.container.appendChild(this.renderHeaderRow(theme, hc.active ? hc.color : null));
+                headerEl = this.renderHeaderRow(theme, hc.active ? hc.color : null);
+                this.container.appendChild(headerEl);
             }
 
             // ─── Row list, with a shared position:relative wrapper so the
@@ -427,8 +432,10 @@ export class Visual implements IVisual {
                 rowsWrap.style.gap = "10px";
             }
 
+            let gridlines: HTMLElement | null = null;
             if (layout === "list" && !this.compactRows) {
-                rowsWrap.appendChild(this.renderGridlines(theme));
+                gridlines = this.renderGridlines(theme);
+                rowsWrap.appendChild(gridlines);
             }
 
             for (const row of rows) {
@@ -439,9 +446,12 @@ export class Visual implements IVisual {
             // ─── v2 numeric axis (list layout only): tick labels + "% of
             // target" caption under the row list, aligned to the same
             // 90px/1fr/96px column grid as every row. ───────────────────
+            let axisEl: HTMLElement | null = null, captionEl: HTMLElement | null = null;
             if (layout === "list") {
-                this.container.appendChild(this.renderAxisRow(theme));
-                this.container.appendChild(this.renderAxisCaption(theme, hc.active ? hc.color : null));
+                axisEl = this.renderAxisRow(theme);
+                captionEl = this.renderAxisCaption(theme, hc.active ? hc.color : null);
+                this.container.appendChild(axisEl);
+                this.container.appendChild(captionEl);
             }
 
             // Axis titles
@@ -516,9 +526,200 @@ export class Visual implements IVisual {
             // (cardSignature.ts contract).
             this.cornerSignature?.elements.forEach((el) => this.container.appendChild(el));
 
+            // Desktop round 1: nothing half drawn; a list too long for the card scrolls in ONE registered
+            // scroller that ends on a whole row. Content that fits keeps today's DOM exactly.
+            this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);
+
             this.events.renderingFinished(options);
         } catch (e) {
             this.events.renderingFailed(options, String(e));
+        }
+    }
+
+    /** The corner signature's painted strokes in page px: its arms (glass tube), its bar (flat bar) or the
+     *  border strips of the bracket box, never the empty inside of the L. */
+    private signatureStrokes(): DOMRect[] {
+        const out: DOMRect[] = [];
+        for (const el of this.cornerSignature?.elements || []) {
+            const b = el.getBoundingClientRect();
+            if (!b.width || !b.height || getComputedStyle(el).display === "none") continue;
+            if (el.children.length) {
+                for (const ch of Array.from(el.children)) out.push(ch.getBoundingClientRect());
+                continue;
+            }
+            const cs = getComputedStyle(el), k = el.offsetWidth ? b.width / el.offsetWidth : 1;
+            if (cs.backgroundImage !== "none" || !/rgba\(.*,\s*0\)$|transparent/.test(cs.backgroundColor)) { out.push(b); continue; }
+            const t = parseFloat(cs.borderTopWidth) * k, r = parseFloat(cs.borderRightWidth) * k;
+            const bo = parseFloat(cs.borderBottomWidth) * k, l = parseFloat(cs.borderLeftWidth) * k;
+            if (t) out.push(new DOMRect(b.left, b.top, b.width, t));
+            if (bo) out.push(new DOMRect(b.left, b.bottom - bo, b.width, bo));
+            if (l) out.push(new DOMRect(b.left, b.top, l, b.height));
+            if (r) out.push(new DOMRect(b.right - r, b.top, r, b.height));
+        }
+        return out;
+    }
+
+    /** Undo the previous frame's fit (scroller, shed title label, scale-down) before a new layout. */
+    private resetFit(): void {
+        const c = this.container;
+        if (this.fitScaled) {
+            c.style.removeProperty("width");
+            c.style.removeProperty("height");
+            c.style.removeProperty("transform");
+            c.style.removeProperty("transform-origin");
+            this.fitScaled = false;
+        }
+        if (this.fitLabelled) {
+            c.removeAttribute("aria-label");
+            this.fitLabelled = false;
+        }
+    }
+
+    /** The title never breaks mid-word: whole-word wrapping as before, and a word wider than the card
+     *  shortens the title to one line with an ellipsis, the full text kept as its tooltip. */
+    private fitTitle(): HTMLElement | null {
+        const title = this.container.querySelector<HTMLElement>(":scope > .progress-bar-card-title");
+        if (!title) return null;
+        // "anywhere" (as before) stays whenever no single word is wider than the title: the wrap is then the
+        // same whole-word wrap and the DOM is unchanged
+        title.style.overflowWrap = "normal";
+        const tooWide = title.scrollWidth > title.clientWidth + 1;
+        if (!tooWide) title.style.overflowWrap = "anywhere";
+        else {
+            title.style.whiteSpace = "nowrap";
+            title.style.overflow = "hidden";
+            title.style.textOverflow = "ellipsis";
+            title.title = title.textContent || "";
+        }
+        return title;
+    }
+
+    /** Fit the Progress rows to the card (Desktop round 1, items 1 and 2):
+     *  1. everything fits: nothing changes (today's DOM, byte for byte);
+     *  2. rows overflow: the row list becomes the one registered scroller ([data-pbc-scroller]), its height
+     *     a whole number of rows, snapping row by row, so no row is ever half drawn at the edge;
+     *  3. not one whole row fits: shed the axis caption, axis, header, then the title (kept as the card's
+     *     aria-label), in that order;
+     *  4. still not one row: draw at the smallest size that holds one row and scale down to the card
+     *     (the Annotated Trend / Control Chart pattern; hit testing follows the CSS transform). */
+    private fitProgress(rowsWrap: HTMLElement, gridlines: HTMLElement | null, sheddable: (HTMLElement | null)[]): void {
+        const c = this.container;
+        const title = this.fitTitle();
+        if (c.scrollHeight <= c.clientHeight) return;
+        const rows = Array.from(rowsWrap.children).filter((e): e is HTMLElement => e.classList.contains("progress-row") && (e as HTMLElement).style.display !== "none");
+        if (!rows.length) return;
+        // visual lines (a grid line holds several rows) as [top, bottom] in layout px from the row list's top,
+        // measured from the rendered boxes (sub-pixel exact, scale-aware)
+        const measure = (): { top: number; bottom: number }[] => {
+            const ratio = c.offsetHeight ? c.getBoundingClientRect().height / c.offsetHeight : 1;
+            const origin = rowsWrap.getBoundingClientRect().top - rowsWrap.scrollTop * ratio;
+            const lines: { top: number; bottom: number }[] = [];
+            for (const r of rows) {
+                const b = r.getBoundingClientRect();
+                const top = (b.top - origin) / ratio, bottom = (b.bottom - origin) / ratio;
+                const line = lines.find(l => Math.abs(l.top - top) < 1);
+                if (line) line.bottom = Math.max(line.bottom, bottom);
+                else lines.push({ top, bottom });
+            }
+            return lines.sort((a, b) => a.top - b.top);
+        };
+        // the height left for the row list once everything else in the card is laid out
+        // (the card's own height set to auto for a moment: scrollHeight never reads below clientHeight)
+        const space = (): number => {
+            const height = rowsWrap.style.height, overflow = rowsWrap.style.overflow, cardHeight = c.style.height;
+            const client = c.clientHeight;
+            rowsWrap.style.height = "0px";
+            rowsWrap.style.overflow = "hidden";
+            c.style.height = "auto";
+            const other = c.clientHeight;
+            c.style.height = cardHeight;
+            rowsWrap.style.height = height;
+            rowsWrap.style.overflow = overflow;
+            return client - other;
+        };
+        let lines = measure();
+        const shed = sheddable.filter((e): e is HTMLElement => !!e && e.isConnected);
+        if (title) shed.push(title);
+        let avail = space();
+        while (avail < lines[0].bottom && shed.length) {
+            const e = shed.shift() as HTMLElement;
+            if (e === title) {
+                c.setAttribute("aria-label", title.textContent || "");
+                this.fitLabelled = true;
+            }
+            e.style.display = "none";
+            avail = space();
+        }
+        const ratio = (): number => c.offsetHeight ? c.getBoundingClientRect().height / c.offsetHeight : 1;
+        // scale-down is measured against the visual's own box (options.element): padding that cannot yield
+        // below today's total can make the card's border box wider than a tiny viewport
+        const boxW = this.target.clientWidth || c.offsetWidth, boxH = this.target.clientHeight || c.offsetHeight;
+        const scaleTo = (needed: number): void => {
+            const scale = Math.min(1, boxH / needed);
+            c.style.width = `${boxW / scale}px`;
+            c.style.height = `${needed}px`;
+            c.style.transformOrigin = "0 0";
+            c.style.transform = `scale(${scale})`;
+            this.fitScaled = true;
+        };
+        if (avail < lines[0].bottom) {
+            scaleTo(Math.ceil(c.offsetHeight - avail + lines[0].bottom) + 1);
+            if (c.scrollHeight <= c.clientHeight) return;
+            avail = space();
+        }
+        const keepClear = (): void => {
+            // the scrollbar strip keeps clear of the corner signature's painted strokes: the strip moves
+            // inward past a stroke it would otherwise cross
+            const box = rowsWrap.getBoundingClientRect(), k = ratio();
+            const bar = (rowsWrap.offsetWidth - rowsWrap.clientWidth) * k;
+            let shift = 0;
+            for (const r of this.signatureStrokes()) {
+                if (r.left < box.right && r.right > box.right - bar && r.bottom > box.top && r.top < box.bottom)
+                    shift = Math.max(shift, (box.right - r.left) / k);
+            }
+            if (shift > 0) rowsWrap.style.marginRight = `${Math.ceil(shift)}px`;
+        };
+        rowsWrap.setAttribute("data-pbc-scroller", "");
+        rowsWrap.style.overflowX = "hidden";
+        for (let pass = 0; ; pass++) {
+            // the scroller at its final width (scrollbar forced on while measuring); each row keeps its natural
+            // height, rounded up to whole pixels so a whole number of rows is a whole number of pixels
+            rowsWrap.style.overflowY = "scroll";
+            rowsWrap.style.removeProperty("height");
+            rowsWrap.style.removeProperty("margin-right");
+            for (const r of rows) r.style.removeProperty("height");
+            keepClear();
+            for (const r of rows) {
+                const h = Math.ceil(r.getBoundingClientRect().height / ratio() - 0.01);
+                r.style.boxSizing = "border-box";
+                r.style.height = `${h}px`;
+            }
+            rowsWrap.style.overflowY = "auto";
+            rowsWrap.style.height = `${Math.max(1, avail)}px`;
+            lines = measure();
+            // the narrower scroller can make the first row taller than the space: draw taller, scale again
+            if (lines[0].bottom <= avail + 0.01 || pass >= 3) break;
+            scaleTo(Math.ceil(c.offsetHeight - avail + lines[0].bottom) + 1);
+            avail = space();
+        }
+        // the largest whole number of lines; the height includes the gap after the last whole line when it
+        // fits, so the end of the scroll lands on a line boundary too
+        let k = 1;
+        while (k < lines.length && lines[k].bottom <= avail + 0.01) k++;
+        const candidates = [k < lines.length ? lines[k].top : lines[k - 1].bottom, lines[k - 1].bottom].filter(h => h <= avail + 0.01);
+        rowsWrap.style.scrollSnapType = "y mandatory";
+        for (const r of rows) r.style.scrollSnapAlign = "start";
+        const whole = (): boolean => {
+            const end = rowsWrap.scrollHeight - rowsWrap.clientHeight;
+            return lines.some(l => Math.abs(l.top - end) < 1);
+        };
+        for (const h of candidates.length ? candidates : [lines[0].bottom]) {
+            rowsWrap.style.height = `${h}px`;
+            if (whole()) break;
+        }
+        if (gridlines) {
+            gridlines.style.removeProperty("bottom");
+            gridlines.style.height = `${rowsWrap.scrollHeight}px`;
         }
     }
 

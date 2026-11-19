@@ -31,6 +31,15 @@
         background: var(--pbc-scrollbar, #aaa);
     }
 
+    /* Desktop round 1: the one registered list scroller (only present when rows overflow the card)
+       wears the same thin scrollbar the card always had */
+    .progress-rows[data-pbc-scroller] {
+        &::-webkit-scrollbar { width: 5px; }
+        &::-webkit-scrollbar-track { background: transparent; }
+        &::-webkit-scrollbar-thumb { background: var(--pbc-scrollbar, #ccc); border-radius: 3px; }
+        &::-webkit-scrollbar-thumb:hover { background: var(--pbc-scrollbar, #aaa); }
+    }
+
     /* List layout */
     &.layout-list {
         display: flex;
