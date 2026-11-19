@@ -699,8 +699,10 @@ export class Visual implements IVisual {
             rowsWrap.style.removeProperty("margin-right");
             for (const r of rows) r.style.removeProperty("height");
             room = avail - keepClear();
+            // one row height for the whole list (the tallest, in whole px): the window then holds a whole
+            // number of rows at every row the scroll can snap to, not only at the top
+            const h = Math.max(...rows.map((r) => Math.ceil(r.getBoundingClientRect().height / ratio() - 0.01)));
             for (const r of rows) {
-                const h = Math.ceil(r.getBoundingClientRect().height / ratio() - 0.01);
                 r.style.boxSizing = "border-box";
                 r.style.height = `${h}px`;
             }

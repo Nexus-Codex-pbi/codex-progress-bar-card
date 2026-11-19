@@ -62,9 +62,7 @@ mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}
 mutate i2-scroller-always-paints-track $V 'rowsWrap.style.overflowY = "auto";
             rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
             rowsWrap.style.height' 'S2 scroller uses overflow:scroll' $SB standards/tall-list/400x300/pad16/title-on
-mutate i2-no-scale-below-min $V '        if (avail < lines[0].bottom) {
-            scaleTo(' '        if (avail < -1e9) {
-            scaleTo(' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
+mutate i2-no-scale-below-min $V 'const scale = Math.min(1, boxH / needed);' 'const scale = 1;' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
 mutate i2-shed-title-no-aria $V '                c.setAttribute("aria-label", title.textContent || "");' '                void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad16/title-on,standards/grid/120x80/pad16/title-on
 mutate i2-title-breaks-mid-word $V 'if (!tooWide) title.style.overflowWrap = "anywhere";' 'if (tooWide || !tooWide) title.style.overflowWrap = "anywhere";' 'S4 title word' $SB standards/title-long/110x420
 mutate i2-title-no-tooltip $V 'title.title = title.textContent || "";' 'void 0;' 'S4 shortened title lost' $SB standards/title-long/110x420
