@@ -292,9 +292,18 @@ export class Visual implements IVisual {
             });
             // Fill off: a forced mode keeps only its neon flare and its mark tokens (markTheme); surfaces, inks,
             // chrome and every guard resolve exactly as Automatic against the page. On: the resolution itself.
-            const codex: ResolvedCodexTheme = fillOff
+            let codex: ResolvedCodexTheme = fillOff
                 ? { ...resolved, mode: "auto", theme: autoTheme, bgHex: autoBgHex, transparencyPct: autoPct, surfaceHex: visibleSurfaceHex }
                 : resolved;
+            // Review 2 finding 6 (owner rule): a Background Colour the author set (saved, and not the default white)
+            // survives a forced mode; the mode supplies the fill only when it is at default. Its transparency is the
+            // author's when saved, else the mode's Surface Transparency (this visual's own default of 100 would
+            // otherwise paint the chosen colour invisible). Every guard then judges against the fill painted.
+            if (codex.mode !== "auto" && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {
+                const savedPct = options.dataViews?.[0]?.metadata?.objects?.background?.transparency !== undefined;
+                const pct = savedPct ? bgTransparencyPct : codex.transparencyPct;
+                codex = { ...codex, bgHex, transparencyPct: pct, surfaceHex: compositeOver(bgHex, pct, paletteBg) };
+            }
             this.codex = codex;
             this.markTheme = resolved.theme;
             const theme: Theme = codex.theme;
@@ -395,6 +404,21 @@ export class Visual implements IVisual {
                 { objectName: "valueSettings", propertyName: "valuesColor" },
                 valueSettingsFx.valuesColor.value.value
             );
+
+            // ─── Review 2 finding 5: the seven other repeating colours (track, row background, category text,
+            // subtitle text, the three zoned fills) are wired the same way, so a rule the pane offers lands on each
+            // row's own identity (resolved per row in renderRow, rowColor) with the card-level value as fallback.
+            const repeating = [
+                this.formattingSettings.barSettingsCard.trackColor, this.formattingSettings.barSettingsCard.rowBackground,
+                valueSettingsFx.categoryColor, valueSettingsFx.labelColor,
+                zoneSettingsFx.safeColor, zoneSettingsFx.warningColor, zoneSettingsFx.dangerColor,
+            ];
+            for (const slice of repeating) {
+                slice.selector = dataViewWildcard.createDataViewWildcardSelector(
+                    dataViewWildcard.DataViewWildcardMatchingOption.InstancesAndTotals
+                );
+                slice.altConstantSelector = undefined;
+            }
 
             const barSettings = this.formattingSettings.barSettingsCard;
             const layout = barSettings.layout.value?.value || "list";
@@ -864,7 +888,8 @@ export class Visual implements IVisual {
             // explicitly chosen ink whenever it still reads on the forced
             // surface — the one shared rule (forcedInk), not a local one.
             const adaptiveTitle = this.guardInk(
-                setTitle, this.inkOn(this.themeBaseHex, setTitle), this.codex, !explicit);
+                setTitle, this.inkOn(this.themeBaseHex, setTitle), this.codex, !explicit,
+                this.authorSet("titleSettings", "titleColor", setTitle, "#1a1a2e"));
             titleEl.style.color = this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle;
         }
         titleEl.style.padding = "8px 10px 0";
@@ -1172,10 +1197,14 @@ export class Visual implements IVisual {
         // high contrast are untouched; the bar fill (data) stays the user's.
         const barOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.barSettings;
         const setTrackColor = barSettings.trackColor.value?.value || "#eee9dc";
+        // Review 2 finding 5: a rule's per-row colour (this row's own identity) wins over the card-level value and,
+        // as data the author chose, is painted as resolved under every mode (finding 6); high contrast still wins.
+        const rowTrack = this.rowColor(row, "barSettings", "trackColor");
         const trackGuarded = this.isHighContrast ? hcBg
-            : this.guardChrome(setTrackColor, surfaceTokens(codex?.theme).track, codex,
-                !barOverrides?.trackColor);
-        const rowBg = this.isHighContrast ? hcBg : (barSettings.rowBackground.value?.value || "");
+            : rowTrack ?? this.guardChrome(setTrackColor, surfaceTokens(codex?.theme).track, codex,
+                !barOverrides?.trackColor, this.authorSet("barSettings", "trackColor", setTrackColor, "#eee9dc"));
+        const rowBg = this.isHighContrast ? hcBg
+            : (this.rowColor(row, "barSettings", "rowBackground") ?? (barSettings.rowBackground.value?.value || ""));
 
         // The surface this row's TEXT actually sits on: an explicit row
         // background wins; grid mini-cards have their own panel (themed
@@ -1189,7 +1218,7 @@ export class Visual implements IVisual {
         const objectOverrides = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.valueSettings;
         // Show Background off (fill off only, never high contrast): a DEFAULT track must still separate from what it
         // sits on (>= 1.3:1); an explicit Track Colour is painted as set. Fill on: exactly the guarded colour.
-        const trackColor = (!this.isHighContrast && !barOverrides?.trackColor
+        const trackColor = (!this.isHighContrast && !barOverrides?.trackColor && !rowTrack
             && this.offChrome(trackGuarded, rowSurfaceHex)) || trackGuarded;
 
         // Text settings (adaptive on untouched defaults, per row surface)
@@ -1200,15 +1229,17 @@ export class Visual implements IVisual {
         const setCategoryColor = valueSettings.categoryColor.value?.value || "#1a1a1a";
         const adaptiveCategoryDefault = this.guardInk(
             setCategoryColor, this.inkOn(rowSurfaceHex, setCategoryColor), codex,
-            !objectOverrides?.categoryColor);
-        const categoryColor = this.isHighContrast ? hcFg : adaptiveCategoryDefault;
+            !objectOverrides?.categoryColor, this.authorSet("valueSettings", "categoryColor", setCategoryColor, "#1a1a1a"));
+        const categoryColor = this.isHighContrast ? hcFg
+            : this.rowColor(row, "valueSettings", "categoryColor") ?? adaptiveCategoryDefault;
         const catFontSize = valueSettings.categoryFontSize.value > 0
             ? valueSettings.categoryFontSize.value : fontSize;
 
         const instanceObjects = row.objects;
         const setValuesColor = valueSettings.valuesColor.value?.value || "#5e5d5a";
+        const valuesAuthorSet = this.authorSet("valueSettings", "valuesColor", setValuesColor, "#5e5d5a");
         const adaptiveValuesDefault = this.guardInk(
-            setValuesColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.valuesColor);
+            setValuesColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.valuesColor, valuesAuthorSet);
         // #819, pass 2 — ONE suite-wide fx test. A host-evaluated rule and a
         // pane swatch arrive on the same `valuesColor` field, so the only
         // signal is that the RESOLVED colour differs from the pane's static
@@ -1227,8 +1258,10 @@ export class Visual implements IVisual {
             ? valueSettings.valuesFontSize.value : fontSize;
         const setLabelColor = valueSettings.labelColor.value?.value || "#8a8985";
         const adaptiveLabelDefault = this.guardInk(
-            setLabelColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.labelColor);
-        const labelColor = this.isHighContrast ? hcFg : adaptiveLabelDefault;
+            setLabelColor, this.mutedOn(rowSurfaceHex), codex, !objectOverrides?.labelColor,
+            this.authorSet("valueSettings", "labelColor", setLabelColor, "#8a8985"));
+        const labelColor = this.isHighContrast ? hcFg
+            : this.rowColor(row, "valueSettings", "labelColor") ?? adaptiveLabelDefault;
         const lblFontSize = valueSettings.labelFontSize.value > 0
             ? valueSettings.labelFontSize.value
             : Math.max((valFontSize || fontSize) - 2, 9);
@@ -1295,9 +1328,10 @@ export class Visual implements IVisual {
             const fallback: Record<Band, string> = {
                 success: CODEX_TOKENS.success, warning: CODEX_TOKENS.warning, danger: CODEX_TOKENS.danger,
             };
-            signalHex = colorFor[rowBand].value?.value || fallback[rowBand];
             const bandProperty: Record<Band, string> = { success: "safeColor", warning: "warningColor", danger: "dangerColor" };
-            signalIsDefault = !zoneOverrides?.[bandProperty[rowBand]];
+            const rowZone = this.rowColor(row, "zoneSettings", bandProperty[rowBand]);
+            signalHex = rowZone ?? (colorFor[rowBand].value?.value || fallback[rowBand]);
+            signalIsDefault = !zoneOverrides?.[bandProperty[rowBand]] && !rowZone;
         }
         // The bar borders the track and, along the track's outline, the row surface: a default bar colour is
         // held at 3:1 against both with the fill off (unchanged with the fill on).
@@ -1544,7 +1578,7 @@ export class Visual implements IVisual {
             const pctColor = hc.active ? hc.color
                 : valuesIsFx ? resolvedValuesColor
                     : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex,
-                        !objectOverrides?.valuesColor);
+                        !objectOverrides?.valuesColor, valuesAuthorSet);
             pv.style.color = pctColor;
             // Neon: the row's headline readout flares in ITS OWN hue. It is a
             // band-coloured readout — the verdict restated as a number — so it
@@ -1671,16 +1705,33 @@ export class Visual implements IVisual {
      *  colours is on under a forced mode; then an explicitly set colour (static swatch or conditional-formatting
      *  rule result, hex or colour name: the two arrive on the same field) is painted as set. An untouched default
      *  still takes the mode's ink. Callers keep high contrast ahead of this. */
-    private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        if (!isDefault && this.formattingSettings.codexTheme.keepsReportColours()) return userHex;
+    private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string {
+        // Review 2 finding 6 (owner rule): an author-set colour survives a forced mode whatever Keep report colours
+        // says; the mode supplies only colours left at default. Automatic already paints it (forcedInk).
+        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
         return forcedInk(userHex, modeDefaultHex, codex, isDefault);
     }
 
     /** The same opt-in through the chrome guard (forcedChrome): a set Track Colour is kept verbatim, exactly as
      *  Automatic paints it. */
-    private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string {
-        if (!isDefault && this.formattingSettings.codexTheme.keepsReportColours()) return userHex;
+    private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string {
+        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
         return forcedChrome(userHex, modeTokenHex, codex, isDefault);
+    }
+
+    /** Review 2 finding 6: a card-level colour the author set, i.e. saved in the report AND different from the pane
+     *  default (a saved value equal to the default keeps today's guard). A whole-card rule's result arrives the same
+     *  way. */
+    private authorSet(objectName: string, propertyName: string, value: string | undefined, defaultHex: string): boolean {
+        const saved = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.[objectName]?.[propertyName];
+        return !!saved && !!value && value.toLowerCase() !== defaultHex.toLowerCase();
+    }
+
+    /** Review 2 finding 5: the colour a conditional-formatting rule evaluated for THIS row (its category identity's
+     *  objects, bound in parseData), or null when the row carries none. */
+    private rowColor(row: BarRow, objectName: string, propertyName: string): string | null {
+        const color = (row.objects?.[objectName]?.[propertyName] as powerbi.Fill | undefined)?.solid?.color;
+        return typeof color === "string" && color ? color : null;
     }
 
     /** Fill off only: a DEFAULT mark colour held at >= 3:1 against everything it borders (src/markContrast.ts).
