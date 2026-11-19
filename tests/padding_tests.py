@@ -110,15 +110,23 @@ GEOM = """() => {
     }
     return { inner, u };
   };
-  c.scrollTop = 0; const a = measure();
-  c.scrollTop = c.scrollHeight; const b = measure();
-  c.scrollTop = 0;
+  // Desktop round 1: rows taller than the card scroll inside the registered list scroller, whose height is a
+  // whole number of rows; a card that cannot hold one row is drawn larger and scaled down (k < 1)
+  const sc = c.querySelector('[data-pbc-scroller]');
+  c.scrollTop = 0; if (sc) sc.scrollTop = 0; const a = measure();
+  c.scrollTop = c.scrollHeight; if (sc) sc.scrollTop = sc.scrollHeight; const b = measure();
+  c.scrollTop = 0; if (sc) sc.scrollTop = 0;
   const rs = getComputedStyle(root), rr = root.getBoundingClientRect(), cr = c.getBoundingClientRect();
+  const k = c.offsetWidth ? cr.width / c.offsetWidth : 1;
+  const rows = sc ? Array.from(sc.querySelectorAll(':scope > .progress-row')) : [];
+  const pitch = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : rows.length ? rows[0].offsetHeight : 0;
   return {
-    border: { x: c.clientLeft, y: c.clientTop, w: c.offsetWidth - c.clientLeft * 2, h: c.offsetHeight - c.clientTop * 2 },
+    scroller: !!sc, pitch, scale: k,
+    border: k < 1 ? { x: c.clientLeft, y: c.clientTop, w: rr.width - c.clientLeft * 2, h: rr.height - c.clientTop * 2 }
+                  : { x: c.clientLeft, y: c.clientTop, w: c.offsetWidth - c.clientLeft * 2, h: c.offsetHeight - c.clientTop * 2 },
     pad: { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) },
     inline: c.style.padding,
-    overflow: c.scrollHeight > c.clientHeight,
+    overflow: c.scrollHeight > c.clientHeight || (!!sc && sc.scrollHeight > sc.clientHeight),
     fill: !!c.querySelector(':scope > .progress-empty'),
     gap: a.u && b.u ? { top: a.u.top - a.inner.top, left: a.u.left - a.inner.left, right: a.inner.right - a.u.right, bottom: b.inner.bottom - b.u.bottom } : null,
     content: a.u ? { width: a.inner.right - a.inner.left - px(cs.paddingLeft) - px(cs.paddingRight), height: a.inner.bottom - a.inner.top - px(cs.paddingTop) - px(cs.paddingBottom) } : null,
@@ -143,8 +151,16 @@ CONTAIN = """() => {
   const skip = e => e.closest('.codex-card-signature');
   for (const e of c.querySelectorAll('*')) {
     if (skip(e)) continue;
-    const b = e.getBoundingClientRect();
+    let b = e.getBoundingClientRect();
     if (b.width === 0 && b.height === 0) continue;
+    // Desktop round 1: inside the registered list scroller a box paints only within the scroller's box
+    const sc = e.closest('[data-pbc-scroller]');
+    if (sc && sc !== e) {
+      const v = sc.getBoundingClientRect();
+      const top = Math.max(b.top, v.top), bottom = Math.min(b.bottom, v.bottom);
+      if (bottom <= top) continue;
+      b = { left: b.left, right: b.right, top, bottom };
+    }
     boxes++;
     const label = (e.className && typeof e.className === 'string' ? e.className : e.tagName) + ' "' + (e.textContent || '').slice(0, 20) + '"';
     if (b.left < box.left - 0.5 || b.right > box.right + 0.5) problems.push('x ' + label + ' [' + b.left.toFixed(1) + ',' + b.right.toFixed(1) + '] vs [' + box.left.toFixed(1) + ',' + box.right.toFixed(1) + ']');
@@ -156,7 +172,8 @@ CONTAIN = """() => {
     const hidden = st.overflow === 'hidden' || st.overflowX === 'hidden';
     if (hidden && e.scrollWidth > e.clientWidth + 1 && st.textOverflow !== 'ellipsis') problems.push('cut ' + label);
   }
-  return { problems, boxes, texts, overflow: c.scrollHeight > c.clientHeight };
+  const sc = c.querySelector('[data-pbc-scroller]');
+  return { problems, boxes, texts, overflow: c.scrollHeight > c.clientHeight || (!!sc && sc.scrollHeight > sc.clientHeight) };
 }"""
 
 
@@ -257,9 +274,16 @@ def p01(rig):
     b = render_set(rig, rig.bundle, jobs, {}, root / 'absent')
     c = render_set(rig, rig.bundle, jobs, pad(**DEFAULTS), root / 'explicit-default')
     bad = []
+    fit = [name for name in a if a[name].get('needsFit')]
     for name in a:
         for label, other in (('absent', b), ('explicit', c)):
             ra, rb = a[name], other[name]
+            if ra.get('needsFit'):
+                # Desktop round 1: the reference overflowed, this branch draws the fit (registered scroller, scale,
+                # title); absent is the fit itself, explicit-default must equal it
+                if label == 'absent':
+                    continue
+                ra = b[name]
             for r in (ra, rb):
                 if r.get('exception') or r.get('pageErrors') or r.get('renderingFailed'):
                     bad.append(f'{label} {name} finding')
@@ -268,7 +292,8 @@ def p01(rig):
             if ra.get('pngSha256') != rb.get('pngSha256'):
                 bad.append(f'{label} {name} PNG')
     check(not bad, f'{len(bad)} differences vs {PAD_BASE}: {bad[:6]}')
-    return f'{len(jobs)} cases x (absent, explicit default) identical to {PAD_BASE} in DOM and PNG bytes'
+    return (f'{len(jobs) - len(fit)} cases x (absent, explicit default) identical to {PAD_BASE} in DOM and PNG bytes; '
+            f'{len(fit)} whose {PAD_BASE} render overflowed: explicit default identical to absent (the fit)')
 
 
 # ─── P02 (T2) ───────────────────────────────────────────────────────
@@ -294,6 +319,15 @@ def p02(rig):
                         continue
                     for s in SIDES:
                         want = g0['gap'][s] + (n if s == side else 0)
+                        if s == 'bottom' and g['scroller']:
+                            # Desktop round 1: the list ends on a whole row, so the bottom content edge sits
+                            # at the padding plus less than one row pitch (never inside the padding)
+                            checks += 1
+                            slack = g['gap'][s] - g['pad']['bottom']
+                            if not (-0.01 <= slack < g['pitch']):
+                                bad.append(f'{name} {vp} {side}={n}: bottom gap {g["gap"][s]:.2f} not within one row pitch '
+                                           f'{g["pitch"]} of padding {g["pad"]["bottom"]}')
+                            continue
                         # the scrolled bottom edge sits on scrollHeight, a whole-pixel value
                         tol = 1.0 if (s == 'bottom' and g['overflow'] and not g['fill']) else 0.01
                         checks += 1
@@ -345,12 +379,12 @@ STRIPS = """() => {
   const root = document.getElementById('host');
   const c = document.querySelector('.progress-bar-card-container');
   const cs = getComputedStyle(c), px = v => parseFloat(v);
-  const r = c.getBoundingClientRect();
-  const L = r.left + c.clientLeft, T = r.top + c.clientTop, R = L + c.clientWidth, B = T + c.clientHeight;
+  const r = c.getBoundingClientRect(), k = c.offsetWidth ? r.width / c.offsetWidth : 1;  // k < 1: scaled to fit
+  const L = r.left + c.clientLeft * k, T = r.top + c.clientTop * k, R = L + c.clientWidth * k, B = T + c.clientHeight * k;
   const midX = (L + R) / 2, midY = (T + B) / 2;
   const pts = {
-    top: [midX, T + px(cs.paddingTop) / 2], bottom: [midX, B - px(cs.paddingBottom) / 2],
-    left: [L + px(cs.paddingLeft) / 2, midY], right: [R - px(cs.paddingRight) / 2, midY],
+    top: [midX, T + px(cs.paddingTop) * k / 2], bottom: [midX, B - px(cs.paddingBottom) * k / 2],
+    left: [L + px(cs.paddingLeft) * k / 2, midY], right: [R - px(cs.paddingRight) * k / 2, midY],
   };
   const rec = PBC.instances.host.receipts;
   const out = {};
@@ -628,8 +662,11 @@ def p08(rig):
 
 # ─── P09 (T3, layout arithmetic) ────────────────────────────────────
 
+# Desktop round 1: the list scroller's margin-right keeps its scrollbar off the corner signature, which is drawn at
+# the CARD corner (not the content box), so it is the one inline value allowed to differ here
 CONTENT_DOM = """() => Array.from(document.querySelector('.progress-bar-card-container').children)
-  .filter(e => !e.classList.contains('codex-card-signature')).map(e => e.outerHTML).join('\\n')"""
+  .filter(e => !e.classList.contains('codex-card-signature')).map(e => e.outerHTML).join('\\n')
+  .replace(/(data-pbc-scroller="" style="[^"]*?) margin-right: [0-9.]+px;/g, '$1')"""
 
 
 @case('P09', 'T3: a padded card lays out exactly like a default card with the same content box (list/grid thresholds)')

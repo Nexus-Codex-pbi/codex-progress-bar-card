@@ -51,24 +51,24 @@ SB="python3 $HERE/scrollbars.py --jobs 1 --cases"
 # item 0: the capabilities keep the content-padding object (two mutants retired: tests/README.md)
 mutate i0-no-contentPadding capabilities.json '"contentPadding": {' '"contentPaddingX": {' 'added objects exactly .*: false' node "$HERE/schema_check.cjs"
 # item 1: grid at the Desktop default 588x617 draws Standby Node half
-mutate i1-no-fit $V 'this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);' 'void rowsWrap;' 'S3 "Standby Node' $SB standards/grid/588x617/pad8/title-on
+mutate i1-no-fit $V 'this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);' 'void rowsWrap;' 'S3 "Standby Node' $SB standards/grid/588x617/pad16/title-on
 # item 2: the registered scroller
 mutate i2-height-not-whole $V 'rowsWrap.style.height = `${h}px`;
             if (whole()) break;' 'rowsWrap.style.height = `${avail}px`;
-            break;' 'S2 at scrollTop' $SB standards/tall-list/400x300/pad8/title-on,standards/grid/400x300/pad8/title-on
-mutate i2-fractional-rows $V 'r.style.height = `${h}px`;' 'void h;' 'S2 at scrollTop' $SB standards/sample-list/200x150,standards/tall-list/200x150
+            break;' 'S2 at scrollTop' $SB standards/tall-list/400x300/pad16/title-on,standards/grid/400x300/pad16/title-on
+mutate i2-fractional-rows $V 'r.style.height = `${h}px`;' 'void h;' 'S2 at scrollTop|S3 ' $SB standards/grid --quick
 mutate i2-strip-over-bracket $V '        keepClear();
 ' '' 'S2 scrollbar overlaps' $SB standards/tall-list/300x200/pad0,standards/grid/300x200/pad0
-mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}px`;' 'void 0;' 'S2 overlay' $SB standards/tall-list/588x617/pad8/title-on
+mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}px`;' 'void 0;' 'S2 overlay' $SB standards/tall-list/588x617/pad16/title-on
 mutate i2-scroller-always-paints-track $V 'rowsWrap.style.overflowY = "auto";
-        rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
-        rowsWrap.style.height' 'S2 scroller uses overflow:scroll' $SB standards/tall-list/400x300/pad8/title-on
+            rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
+            rowsWrap.style.height' 'S2 scroller uses overflow:scroll' $SB standards/tall-list/400x300/pad16/title-on
 mutate i2-no-scale-below-min $V '        if (avail < lines[0].bottom) {
-            const needed' '        if (avail < -1e9) {
-            const needed' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
-mutate i2-shed-title-no-aria $V '                c.setAttribute("aria-label", title.textContent || "");' '                void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad8/title-on,standards/grid/120x80/pad8/title-on
-mutate i2-title-breaks-mid-word $V 'if (!tooWide) title.style.overflowWrap = "anywhere";' 'title.style.overflowWrap = "anywhere";' 'S4 title word' $SB standards/title-long/120x80,standards/title-long/160x100
-mutate i2-title-no-tooltip $V 'title.title = title.textContent || "";' 'void 0;' 'S4 shortened title lost' $SB standards/title-long/120x80,standards/title-long/160x100
+            scaleTo(' '        if (avail < -1e9) {
+            scaleTo(' 'S1 |S2 |S3 ' $SB standards/sample-list/20x20,standards/grid/90x60
+mutate i2-shed-title-no-aria $V '                c.setAttribute("aria-label", title.textContent || "");' '                void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad16/title-on,standards/grid/120x80/pad16/title-on
+mutate i2-title-breaks-mid-word $V 'if (!tooWide) title.style.overflowWrap = "anywhere";' 'if (tooWide || !tooWide) title.style.overflowWrap = "anywhere";' 'S4 title word' $SB standards/title-long/110x420
+mutate i2-title-no-tooltip $V 'title.title = title.textContent || "";' 'void 0;' 'S4 shortened title lost' $SB standards/title-long/110x420
 # item 4: percentage labels reach 4.5:1
 mutate i4-dim-percentage $V '            pv.style.color = pctColor;' '            pv.style.color = "#9a9a9a";' 'PCT CONTRAST .* [1-9][0-9]* under' python3 "$HERE/pct_contrast.py"
 node "$HERE/build.cjs" >/dev/null 2>&1

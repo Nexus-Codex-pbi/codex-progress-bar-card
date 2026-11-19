@@ -124,8 +124,9 @@ def _run(batch):
                 raw = page.evaluate("document.getElementById('host').outerHTML")
                 dom = page.evaluate('pbcSerialize()')
                 png = page.screenshot()
+                needs_fit = page.evaluate(render.NEEDS_FIT_JS)
                 calls = page.evaluate(INTERACT)
-                r = {'raw': hashlib.sha256(raw.encode()).hexdigest(), 'dom': hashlib.sha256(dom.encode()).hexdigest(),
+                r = {'needsFit': needs_fit, 'raw': hashlib.sha256(raw.encode()).hexdigest(), 'dom': hashlib.sha256(dom.encode()).hexdigest(),
                      'png': hashlib.sha256(png).hexdigest(), 'calls': calls, 'errors': list(errors)}
             except Exception as error:  # never silent
                 r = {'exception': str(error), 'errors': list(errors)}
@@ -169,10 +170,18 @@ def main():
         print(f'HARNESS ERROR: {len(harness)} renders with exceptions/page errors/renderingFailed, e.g. {k}: {res[k].get("exception") or res[k].get("errors") or res[k].get("calls")}')
         sys.exit(2)
     total_same, total = 0, 0
+    fit = [name for name, *_ in base if res[(name, 'ref')]['needsFit']]
     for v in VARIANTS:
         same, diffs = 0, []
         for name, *_ in base:
+            # Desktop round 1: where the reference's content did not fit, this branch draws the fit (registered
+            # scroller / scale / title); there the explicit variant must equal this branch's absent render instead
             a, b = res[(name, 'ref')], res[(name, v)]
+            if a['needsFit']:
+                if v == 'absent':
+                    same += 1
+                    continue
+                a = res[(name, 'absent')]
             bad = [f for f in ('raw', 'dom', 'png', 'calls') if a[f] != b[f]]
             if bad:
                 diffs.append(f'{name} [{",".join(bad)}]')
@@ -180,7 +189,8 @@ def main():
                 same += 1
         total_same += same
         total += len(base)
-        print(f'FXBG_IDENTITY {v}: {same}/{len(base)} identical to {sha[:7]} (raw dom + dom + png + calls)')
+        print(f'FXBG_IDENTITY {v}: {same}/{len(base)} identical to {sha[:7]} (raw dom + dom + png + calls; '
+              f'{len(fit)} cases whose reference overflowed compared {"as the fit" if v == "absent" else "with this branch absent"})')
         for d in diffs[:12]:
             print('  DIFFERS', d)
     moved = sum(1 for name, *_ in base if json.loads(res[(name, 'ref')]['calls'])['select'])

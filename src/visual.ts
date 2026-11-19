@@ -583,7 +583,12 @@ export class Visual implements IVisual {
         // "anywhere" (as before) stays whenever no single word is wider than the title: the wrap is then the
         // same whole-word wrap and the DOM is unchanged
         title.style.overflowWrap = "normal";
-        const tooWide = title.scrollWidth > title.clientWidth + 1;
+        // a word wider than the title overhangs its line box; scrollWidth rounds, so read the line rects
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const box = title.getBoundingClientRect();
+        const edge = box.left + title.clientLeft + title.clientWidth - parseFloat(getComputedStyle(title).paddingRight);
+        const tooWide = Array.from(range.getClientRects()).some((r) => r.right > edge + 0.01);
         if (!tooWide) title.style.overflowWrap = "anywhere";
         else {
             title.style.whiteSpace = "nowrap";

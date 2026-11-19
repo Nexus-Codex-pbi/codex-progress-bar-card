@@ -78,6 +78,21 @@ def make_page(browser, width, height, bundle):
     return context, page, errors
 
 
+# Desktop round 1: a card whose content does not fit (scroll overflow on the card, or a title word wider than the
+# title) is the one place this branch may draw differently from an older reference. Read on the REFERENCE render,
+# after its DOM and PNG are taken (the title probe restores the style it touches).
+NEEDS_FIT_JS = """() => {
+  const c = document.querySelector('.progress-bar-card-container');
+  if (!c) return false;
+  if (c.scrollHeight > c.clientHeight + 0.5 || c.scrollWidth > c.clientWidth + 0.5) return true;
+  const t = c.querySelector(':scope > .progress-bar-card-title');
+  if (!t) return false;
+  const o = t.style.overflowWrap; t.style.overflowWrap = 'normal';
+  const wide = t.scrollWidth > t.clientWidth + 1; t.style.overflowWrap = o;
+  return wide;
+}"""
+
+
 def render_case(browser, bundle, name, fixture, theme, vp, overlay, out_dir, png=True, dom_out=True, extra=None):
     width, height = VIEWPORTS[vp] if isinstance(vp, str) else vp
     config = deep_merge({'width': width, 'height': height, 'rows': fixture['rows'],
@@ -102,6 +117,7 @@ def render_case(browser, bundle, name, fixture, theme, vp, overlay, out_dir, png
             (out_dir / 'png').mkdir(parents=True, exist_ok=True)
             shot = page.screenshot(path=str(out_dir / 'png' / f'{name}.png'))
             result['pngSha256'] = sha(shot)
+        result['needsFit'] = page.evaluate(NEEDS_FIT_JS)
     except Exception as error:  # a render exception is a finding, never swallowed silently
         result['exception'] = str(error)
     finally:

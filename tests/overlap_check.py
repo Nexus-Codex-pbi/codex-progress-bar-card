@@ -42,7 +42,13 @@ JS = """() => {
     }
     // per-line fragments: a wrapped inline (e.g. the empty state's <strong>Max Value</strong>) has a
     // bounding box spanning both lines that covers its neighbours without any glyph touching them
-    boxes.push([e, Array.from(e.getClientRects())]);
+    // inside the registered list scroller (Desktop round 1) a row paints only within the scroller's box, at
+    // every scroll position: clip to it, so a row scrolled out of view is not read as covering the axis below
+    const sc = e.closest('[data-pbc-scroller]');
+    const vb = sc ? sc.getBoundingClientRect() : null;
+    const rects = Array.from(e.getClientRects()).map(q => vb ? { left: q.left, right: q.right,
+      top: Math.max(q.top, vb.top), bottom: Math.min(q.bottom, vb.bottom) } : q).filter(q => q.bottom - q.top > 0);
+    boxes.push([e, rects]);
   }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const [ea, ra] = boxes[i], [eb, rb] = boxes[j];
