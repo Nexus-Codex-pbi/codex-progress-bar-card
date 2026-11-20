@@ -38,7 +38,9 @@ READ = """() => Array.from(document.querySelectorAll('.progress-row')).map(r => 
   const leaves = Array.from(r.querySelectorAll('*')).filter(e => !e.children.length && e.textContent.trim()).map(e => e.textContent);
   r.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5, clientY: 5 }));
   const tip = PBC.instances.host.receipts.tooltipShows.slice(-1)[0];
-  return { leaves, aria: r.getAttribute('aria-label'), tip: (tip && tip.items || []).map(i => i[0] + '=' + i[1]) }; })"""
+  // a value line (percentage or sub-value, both tabular figures) drawn with no text: a blank line in the value column
+  const blankValueLines = Array.from(r.querySelectorAll('div')).filter(e => e.style.fontFeatureSettings && !e.children.length && !e.textContent.trim()).length;
+  return { leaves, blankValueLines, aria: r.getAttribute('aria-label'), tip: (tip && tip.items || []).map(i => i[0] + '=' + i[1]) }; })"""
 SURFACES = """() => { const host = document.getElementById('host') || document.body; const out = [];
   const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) out.push(n.textContent);
   for (const e of host.querySelectorAll('*')) for (const a of ['aria-label', 'title']) if (e.hasAttribute(a)) out.push(e.getAttribute(a));
@@ -103,6 +105,8 @@ def f1(page, lines):
             pairs = [t for t in r['leaves'] if t not in ('A', pct)]
             if pair is None and pairs:
                 problems.append(f'leaves beside category and percentage {pairs}')
+            if r['blankValueLines']:
+                problems.append(f'{r["blankValueLines"]} blank value line(s) drawn')
             if pair is not None and pairs != [pair]:
                 problems.append(f'pair {pairs} != [{pair!r}]')
             want_aria = f'A: {pair}, {pct}' if pair else f'A: {pct}'

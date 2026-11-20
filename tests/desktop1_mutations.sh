@@ -40,7 +40,7 @@ PY
   fi
   local out rc; out=$("$@" 2>&1); rc=$?
   git checkout -- "$file"
-  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:)' | head -2 | paste -sd' ' - | cut -c1-200)
+  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:|READING F[123]|SIGNATURE NEON)' | head -2 | paste -sd' ' - | cut -c1-200)
   if echo "$out" | grep -q 'Traceback\|matched no case'; then
     echo "$out" | grep -A2 'Traceback\|matched no case' | tail -3
     echo "MUTATION $name: check crashed -> HARNESS ERROR"; harness=$((harness + 1))
@@ -164,6 +164,20 @@ mutate r4-A-rule-as-unset $V '&& backgroundColorIsUnset(options.dataViews?.[0]?.
 mutate r4-C-equality $V 'return !!saved && !!value;' 'return !!saved && !!value && value.toLowerCase() !== defaultHex.toLowerCase();' 'FAIL C saved-at-default not kept' $TC --only C
 # item D: the default-bar guard skipped when the Background is painted
 mutate r4-D-guard-skipped $V 'this.barGuard = fillOff || (!this.isHighContrast && paintedPct < 100);' 'this.barGuard = fillOff;' 'FAIL D .*transparency (0|30|70) ' $TC --only D
+# Round 4 follow-up (F1, F2, F3 and the colour audit), appended as r5-*. Two equivalent mutants are not listed
+# (tests/README.md): the formatReading non-finite guard (current and max reach it only through safeNumber, which
+# already drops NaN / Infinity) and fieldText's blank-text check (every consumer of row.label tests it for truth, so
+# "" and null draw the same).
+RC="python3 $HERE/reading_cases.py"
+mutate r5-F1-empty-text-kept $V '        if (!formatted.trim()) return "";' '        void 0;' 'MISS F1 ' $RC --only F1
+mutate r5-F1-absent-target-pair $V 'return max ? `${current} / ${max}` : this.formatReading(row.currentValue, row.currentFormat, true);' 'return `${current} / ${max}`;' 'MISS F1 ' $RC --only F1
+mutate r5-F1-absent-value-pair $V '        if (!current) return "";' '        void 0;' 'MISS F1 ' $RC --only F1
+mutate r5-F1-empty-sub-line $V 'if (valueSettings.showValues.value && pairText) {' 'if (valueSettings.showValues.value) {' 'MISS F1 ' $RC --only F1
+mutate r5-F2-label-nonfinite $V '        if (!Number.isFinite(value)) return null;' '        void 0;' 'MISS F2 ' $RC --only F2
+mutate r5-F2-infinity-accepted src/utils.ts 'return Number.isFinite(n) ? n : null;' 'return Number.isNaN(n) ? null : n;' 'MISS F2 ' $RC --only F2
+mutate r5-F3-label-format-bypassed $V 'const text = formatModelNumber(value, format, this.host.locale);' 'const text = format === "never-a-format" ? formatModelNumber(value, format, this.host.locale) : String(value);' 'MISS F3 ' $RC --only F3
+mutate r5-colour-flare-over-custom $V 'flareHex: this.formattingSettings.cardSignature.autoColor.value
+                    ? this.offFlare(flareHexFor(codex), paletteBg) : undefined,' 'flareHex: this.offFlare(flareHexFor(codex), paletteBg),' 'MISS (quirks|standards) neon/' python3 "$HERE/signature_neon.py"
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"

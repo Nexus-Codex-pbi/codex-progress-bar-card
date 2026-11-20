@@ -239,3 +239,9 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   measure or category prints through its model format.
 - `signature_neon.py`: the F3 colour audit's one breaking cell. Under Neon a Corner Accents Custom Color (Auto Color
   off) is painted as set; Auto Color on still takes the flare; high contrast paints the system colour.
+- Mutants `r5-*` in `desktop1_mutations.sh` cover the touched code. Not a mutant: the non-finite guard at the top of
+  `formatReading`. Current and max reach it only through `safeNumber`, which already drops NaN / Infinity, so
+  removing it changes nothing (an equivalent mutant; `r5-F2-infinity-accepted` mutates `safeNumber` instead). Nor is
+  the blank-text check in `fieldText` (measured: removing it keeps READING F3 at 42/42): every consumer of
+  `row.label` tests it for truth, so an empty label and a null one draw the same. F1 also fails a value line drawn
+  with no text (`r5-F1-empty-sub-line` survived until that check was added).
