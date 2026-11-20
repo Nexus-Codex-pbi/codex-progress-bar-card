@@ -138,7 +138,8 @@ mutate r3-f6-defaults-raw $V '        if (authorSet || (!isDefault && this.forma
         return forcedInk(' 'DIFFERS D ' $FX --only D
 # finding 8: retired in review 3 (r3-f8-no-hold, r3-f8-always-compact): the tick hold is withdrawn; r4-ticks-cost-row below
 # finding 7: the registered corrections go stale when the fix is undone (and nothing else may differ)
-mutate r3-f7-led-fit-undone $V '        this.fitLedStrips();' '        void this.ledStrips;' '[1-9][0-9]* stale|[1-9][0-9]* fit no class' python3 "$HERE/legacy_matrix.py"
+# review 3: with the fit undone the overrun cases also fit corner-accent-small-cards (small cards), unlisted there -> unregistered
+mutate r3-f7-led-fit-undone $V '        this.fitLedStrips();' '        void this.ledStrips;' '[1-9][0-9]* stale|[1-9][0-9]* fit no class|head vs main: .* [1-9][0-9]* unregistered' python3 "$HERE/legacy_matrix.py"
 # (the whole fit undone: breaking only the step loop still scales the panel into the card, which IS the fit)
 mutate r3-f7-panel-fit-undone $V '        if (cardFits()) return;' '        if (cardFits() || !cardFits()) return;' 'stale [1-9]|unregistered [1-9]' python3 "$HERE/nonchart_parity.py"
 # ---- Review 3 (fix round 4): one or more per item, touched code only ----
