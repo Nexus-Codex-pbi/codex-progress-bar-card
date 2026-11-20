@@ -1005,6 +1005,18 @@
    "reason": "Round 4 follow-up F3 colour audit: under the Neon theme a Corner Accents Custom Color the author set (Auto Color off) is now painted as set, with Keep report colours on or off. Before, the Neon flare colour replaced it. With Auto Color on the accents still take the flare colour; high contrast still paints the system colour.",
    "test": "tests/signature_neon.py: Neon x Keep off/on x Custom Color set, saved equal to its default, and set with a Flare Colour also set; controls Auto Color on takes the set flare, Dark paints the Custom Color, high contrast paints the system colour; both pages. The legacy fixtures set no Custom Color under Neon, so the class touches none of them.",
    "release_note": "Fixed: under the Neon theme, a Corner Accents custom colour now shows as chosen instead of the flare colour."
+  },
+  "s-largest-number-reads-as-power-bi": {
+   "reason": "Round 4 follow-up Step S (shared formatter fa1de0ba): a number past 16 significant digits now prints as Power BI's own formatter prints it, 16 significant digits then zeros. The largest number a measure can hold (1.7976931348623157E+308) with format #,0 read 179,769,313,486,231,570,000,... and now reads 179,769,313,486,231,600,000,..., in the accessible name and the tooltip. No ordinary value changes: the 91 legacy values the matrix and fixtures carry print unchanged.",
+   "test": "Step S A/B (4166b18 vs the copy commit, both pages): legacy matrix 960/960 identical; fixtures 130/140 identical, the 10 others are the extreme fixture (5 cases x 2 pages) and differ only on the Max row's accessible name and tooltip value; legacy_parity grouping-follows-pattern reports these renders under head vs head-groupold. The extreme cases are already registered against main (row-list scroller).",
+   "cases": [
+    "extreme__dark__narrow",
+    "extreme__dark__wide",
+    "extreme__hc__wide",
+    "extreme__light__narrow",
+    "extreme__light__wide"
+   ],
+   "release_note": "Changed: a number longer than 16 significant digits now shows the same digits as Power BI's built-in visuals."
   }
  }
 }
