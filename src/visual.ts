@@ -1103,7 +1103,8 @@ export class Visual implements IVisual {
                 maxValue: max,
                 currentFormat: currentValueCol.source.format,
                 maxFormat: maxValueCol.source.format,
-                label: labelValue != null ? String(labelValue) : null,
+                // F2: a non-finite Label measure (NaN or Infinity from a division) is blank, like a null one
+                label: labelValue != null && !(typeof labelValue === "number" && !Number.isFinite(labelValue)) ? String(labelValue) : null,
                 // NB: no `percentage` field. It used to hold
                 // clamp((current/max)*100, 0, 100) and was read by nothing —
                 // the row's percentage TEXT is derived truthfully at render
@@ -1826,6 +1827,8 @@ export class Visual implements IVisual {
     private formatReading(value: number, format: string | undefined, includeUnit = false): string {
         const settings = this.formattingSettings.valueSettingsCard;
         const prefix = settings.valuePrefix.value || "";
+        // F2: a non-finite number is a blank reading; "NaN" / "Infinity" never reach the card
+        if (!Number.isFinite(value)) return "";
         const formatted = formatModelNumber(value, format, this.host.locale);
         if (!formatted.trim()) return "";
         let text = formatted;
