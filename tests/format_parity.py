@@ -178,7 +178,18 @@ def main():
                 ec, em = c[4], m[4]  # the formatter's own text: equal to the reference, or a named class (checked above)
                 pair = f'{ec} / {em}'
                 o_total += 1
-                if r and r['pair'] == pair and f'A: {pair}, ' in (r['aria'] or '') and r['tip'] == f'Current={ec} ; Max={em}':
+                if not ec.strip() or not em.strip():
+                    # round 4 follow-up F1: a reading that prints nothing is absent (tests/reading_cases.py): no pair;
+                    # the value alone when only the target is absent; the tooltip leaves the absent item out
+                    shown = ec if ec.strip() else ''
+                    tip = ' ; '.join(x for x, keep in ((f'Current={ec}', ec.strip()), (f'Max={em}', em.strip())) if keep)
+                    aria = r and (r['aria'] or '')
+                    good = r and r['pair'] is None and r['tip'] == tip and ' / ' not in aria and (
+                        aria.startswith(f'A: {shown}, ') if shown else not aria.startswith('A: ,'))
+                    pair = f'(absent: {shown!r})'
+                else:
+                    good = r and r['pair'] == pair and f'A: {pair}, ' in (r['aria'] or '') and r['tip'] == f'Current={ec} ; Max={em}'
+                if good:
                     o_ok += 1
                     if mode == 'standards':
                         for row, measure in ((c, 'current'), (m, 'max')):

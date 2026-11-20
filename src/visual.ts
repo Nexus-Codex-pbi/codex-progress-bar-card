@@ -467,7 +467,7 @@ export class Visual implements IVisual {
             this.valuesWidth = 96;
             if (values.showValues.value && context) {
                 for (const row of rows) {
-                    const text = `${this.formatReading(row.currentValue, row.currentFormat)} / ${this.formatReading(row.maxValue, row.maxFormat, true)}`;
+                    const text = this.readingPair(row);
                     this.valuesWidth = Math.max(this.valuesWidth, Math.ceil(context.measureText(text).width) + 10);
                 }
             }
@@ -1584,7 +1584,8 @@ export class Visual implements IVisual {
             : roundedPct < -PCT_DISPLAY_LIMIT
                 ? `<-${PCT_DISPLAY_LIMIT}%`
                 : `${roundedPct}%`;
-        rowEl.setAttribute("aria-label", `${row.category || "(Blank)"}: ${this.formatReading(row.currentValue, row.currentFormat)} / ${this.formatReading(row.maxValue, row.maxFormat, true)}, ${pctText}${row.label ? `, ${row.label}` : ""}`);
+        const pairText = this.readingPair(row);
+        rowEl.setAttribute("aria-label", `${row.category || "(Blank)"}: ${pairText ? `${pairText}, ` : ""}${pctText}${row.label ? `, ${row.label}` : ""}`);
         if (valueSettings.showPercentage.value) {
             const pv = document.createElement("div");
             pv.style.fontSize = `${valFontSize}px`;
@@ -1626,7 +1627,7 @@ export class Visual implements IVisual {
             }
         }
 
-        if (valueSettings.showValues.value) {
+        if (valueSettings.showValues.value && pairText) {
             const sub = document.createElement("div");
             sub.style.fontSize = `${valFontSize}px`;
             sub.style.fontFamily = valuesFontFamily;
@@ -1636,7 +1637,7 @@ export class Visual implements IVisual {
             sub.style.color = subValueColor;
             sub.style.fontFeatureSettings = TABULAR_NUMS;
             // one formatter for the pair, the tooltip and the accessible name (review 2 finding 2)
-            sub.textContent = `${this.formatReading(row.currentValue, row.currentFormat)} / ${this.formatReading(row.maxValue, row.maxFormat, true)}`;
+            sub.textContent = pairText;
             valueWrap.appendChild(sub);
         }
         grid.appendChild(valueWrap);
@@ -1662,10 +1663,13 @@ export class Visual implements IVisual {
         // Tooltip on hover
         rowEl.style.cursor = "pointer";
         this.listenRow(rowEl, "mousemove", (e: MouseEvent) => {
+            const currentText = this.formatReading(row.currentValue, row.currentFormat, true);
+            const maxText = this.formatReading(row.maxValue, row.maxFormat, true);
+            // F1: an absent reading is left out, never shown as a lone prefix or unit
             const tooltipItems: VisualTooltipDataItem[] = [
                 { displayName: "Category", value: row.category },
-                { displayName: "Current", value: this.formatReading(row.currentValue, row.currentFormat, true) },
-                { displayName: "Max", value: this.formatReading(row.maxValue, row.maxFormat, true) },
+                ...(currentText ? [{ displayName: "Current", value: currentText }] : []),
+                ...(maxText ? [{ displayName: "Max", value: maxText }] : []),
                 { displayName: "Progress", value: pctText }
             ];
             if (row.label) {
@@ -1807,10 +1811,23 @@ export class Visual implements IVisual {
         return mutedInk(contrastInk(surface, "#000000", "#ffffff"), surface);
     }
 
+    /** Round 4 follow-up F1: the value pair as drawn, read and announced. An absent value side removes the whole
+     *  pair (""); an absent target side leaves the value alone, with the unit the pair would have closed with. */
+    private readingPair(row: BarRow): string {
+        const current = this.formatReading(row.currentValue, row.currentFormat);
+        if (!current) return "";
+        const max = this.formatReading(row.maxValue, row.maxFormat, true);
+        return max ? `${current} / ${max}` : this.formatReading(row.currentValue, row.currentFormat, true);
+    }
+
+    /** One reading with the Value Prefix (and the Value Unit when asked). "" when the model format prints nothing
+     *  for the number (F1: `#` with 0, an empty zero section, a section of spaces): the reading is absent, so no
+     *  prefix or unit stands alone. */
     private formatReading(value: number, format: string | undefined, includeUnit = false): string {
         const settings = this.formattingSettings.valueSettingsCard;
         const prefix = settings.valuePrefix.value || "";
         const formatted = formatModelNumber(value, format, this.host.locale);
+        if (!formatted.trim()) return "";
         let text = formatted;
         // A model currency symbol and the same explicit prefix are one unit.
         const unsigned = text.startsWith("-") ? text.slice(1) : text;

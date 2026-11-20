@@ -985,6 +985,11 @@
   "review3-automatic-follows-dark-page": {
    "reason": "Review 3 item A: with Codex Theme on Automatic, a painted Background and no Background colour set, the card now follows a dark report page (Codex dark surface at the saved transparency, light text) instead of painting a white card on it. A Background colour the author set, a light page, a forced theme, Show Background off, 100% transparency and high contrast draw as before. The Codex Theme mode description now says so.",
    "test": "tests/theme_cases.py A (the changing arm reads text >= 4.5:1 and marks >= 3:1 from pixels; nine other arms DOM-identical to e9c9023 or item D only)"
+  },
+  "f1-absent-reading": {
+   "reason": "Round 4 follow-up F1: when the data model's format prints nothing for a number (for example format # with a value of 0, an empty section, or a section of only spaces), the card no longer shows the Value Prefix or the Value Unit on its own ($, kg) or a dangling ' / '. A value that prints nothing leaves the reading out of the row, the tooltip and the accessible name; a target that prints nothing leaves the value on its own, with its unit.",
+   "test": "tests/reading_cases.py F1: 5 arms (value absent, target absent, both, a section of spaces, a control where both print) x prefix/unit set or not x list, grid, LED list, LED grid, compact list x both pages: the row's leaf text, accessible name and tooltip items exact, no lone prefix, unit or separator anywhere in the card. tests/format_parity.py O applies the same rule to any oracle card with a side that prints nothing.",
+   "release_note": "Fixed: a value whose number format prints nothing no longer leaves a lone prefix, unit or ' / ' on the card, in the tooltip or in the accessible name."
   }
  }
 }
