@@ -28,14 +28,14 @@ total=0
 V=src/visual.ts
 # name @@ file @@ anchor @@ replacement @@ target   (' @@ ' separates)
 MUTATIONS=$(sed 's/ @@ /\x1f/g' <<'EOF'
-MK1-guardInk-ignores-keep @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { return forcedInk(userHex, modeDefaultHex, codex, isDefault); @@ K01
-MK2-guardChrome-ignores-keep @@ src/visual.ts @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { return forcedChrome(userHex, modeTokenHex, codex, isDefault); @@ K02
-MK3-keep-overrides-untouched-defaults @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean): string { if (this.formattingSettings.codexTheme.keepsReportColours()) return userHex; @@ K01
+MK1-guardInk-ignores-keep @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { void authorSet; return forcedInk(userHex, modeDefaultHex, codex, isDefault); @@ K01
+MK2-guardChrome-ignores-keep @@ src/visual.ts @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { void authorSet; return forcedChrome(userHex, modeTokenHex, codex, isDefault); @@ K02
+MK3-keep-overrides-untouched-defaults @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { if (this.formattingSettings.codexTheme.keepsReportColours()) return userHex; @@ K01
 MK4-title-loses-high-contrast @@ src/visual.ts @@ titleEl.style.color = this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle; @@ titleEl.style.color = adaptiveTitle; @@ K01
 MK5-pct-skips-keep @@ src/visual.ts @@ : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ : forcedInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ K01
 MB1-off-still-paints-fill @@ src/visual.ts @@ : fillOff ? "transparent" : toRgba(bgHex, bgTransparencyPct); @@ : toRgba(bgHex, bgTransparencyPct); @@ G01
 MB2-saved-colour-steers-ink @@ src/visual.ts @@ const autoBgHex = fillOff ? paletteBg : bgHex; @@ const autoBgHex = bgHex; @@ G03
-MB3-forced-off-keeps-codex-inks @@ src/visual.ts @@ const codex: ResolvedCodexTheme = fillOff @@ const codex: ResolvedCodexTheme = false @@ G03
+MB3-forced-off-keeps-codex-inks @@ src/visual.ts @@ let codex: ResolvedCodexTheme = fillOff @@ let codex: ResolvedCodexTheme = false @@ G03
 MB4-toggle-ignored @@ src/visual.ts @@ const fillOff = this.formattingSettings.background.fillOff() && !this.isHighContrast; @@ const fillOff = false && this.formattingSettings.background.fillOff() && !this.isHighContrast; @@ G01
 MB5-off-overrides-high-contrast-backing @@ src/visual.ts @@ this.container.style.backgroundColor = this.isHighContrast @@ this.container.style.backgroundColor = (this.isHighContrast && !this.formattingSettings.background.fillOff()) @@ G01
 MB6-track-floor-removed @@ src/visual.ts @@ && this.offChrome(trackGuarded, rowSurfaceHex)) || trackGuarded; @@ && null) || trackGuarded; @@ G02
@@ -44,7 +44,7 @@ MB8-panel-edge-floor-removed @@ src/visual.ts @@ if (edge) rowEl.style.borderCol
 MB9-chrome-floor-stops-short @@ src/markContrast.ts @@ if (contrastRatio(c, surfaceHex) >= CHROME_TARGET) return c; @@ if (contrastRatio(c, surfaceHex) >= 1.0) return c; @@ G02
 MB10-marks-not-adjusted @@ src/visual.ts @@         return holdMarkContrast(hex, behind); @@         return hex; @@ G02
 MB11-mark-floor-stops-short @@ src/markContrast.ts @@ if (r >= MARK_TARGET) return c; @@ if (r >= 2) return c; @@ G02
-MB12-adjusts-user-band-colour @@ src/visual.ts @@ signalIsDefault = !zoneOverrides?.[bandProperty[rowBand]]; @@ signalIsDefault = true; @@ G04
+MB12-adjusts-user-band-colour @@ src/visual.ts @@ signalIsDefault = !zoneOverrides?.[bandProperty[rowBand]] && !rowZone; @@ signalIsDefault = true; @@ G04
 MB13-adjusts-fx-fixed-colour @@ src/visual.ts @@ signalIsDefault = !zoneOverrides?.fixedColor && !isFxResolved(signalHex, fixedColorDefault); @@ signalIsDefault = !zoneOverrides?.fixedColor; @@ G04
 MB14-floors-user-track @@ src/visual.ts @@ const trackColor = (!this.isHighContrast && !barOverrides?.trackColor @@ const trackColor = (!this.isHighContrast @@ G04
 MB15-adjusts-user-flare @@ src/visual.ts @@ if (this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.codexTheme?.neonColor) return flareHex; @@ if (false) return flareHex; @@ G04
