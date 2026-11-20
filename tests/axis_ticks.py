@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review 2 finding 8 (owner rule: a larger card never shows less): list-axis tick labels never fall as the card widens.
+"""List-axis tick labels as the card widens (review 2 finding 8; review 3 withdrew the hold that kept them).
 
 Sweep: width 200..700 px in 5 px steps x height 150/300/420 x 1/4/12/60 rows x quirks/standards page, list layout,
 light report, the legacy matrix's Depot rows, Chromium with real scrollbars. The count is the visible axis tick
@@ -8,8 +8,9 @@ narrower width of the same height, row count and page (running maximum, stricter
 
   python3 tests/axis_ticks.py [--bundle head|main|ref:<commit>] [--compare main]
 Prints the bundle path and sha256, "AXIS TICKS <bundle>: F failing of N" and, with --compare, every size where the
-two bundles' counts differ, which must all be sizes where the compared bundle loses ticks (and the bundle under test
-shows more). Exits 1 when the bundle under test has a failure or a difference falls outside those sizes.
+two bundles' counts differ. Review 3: with --compare main the head must equal main at every size (exit 1 on any
+difference) and the sizes where both drop labels are printed as OPEN (owner question), not failed. Without --compare,
+exits 1 when the bundle has a failure.
 """
 import argparse
 import hashlib
@@ -115,16 +116,13 @@ def main():
             by.setdefault((mode, h, n), []).append((w, b[(mode, h, n, w)], a[(mode, h, n, w)]))
         for key, ws in sorted(by.items()):
             print(f'   {key}: w{ws[0][0]}..w{ws[-1][0]} ({len(ws)} widths) {args.compare} {sorted(set(x[1] for x in ws))} -> {args.bundle} {sorted(set(x[2] for x in ws))}')
-        # registered narrowly (class review2-axis-ticks-kept): a size may differ from the reference only where the
-        # reference itself loses ticks against a narrower width, and only by showing more
-        lost = {(m, h, n, w) for m, h, n, w, *_ in failures(b)}
-        outside = [k for k in diff if k not in lost or a[k] < b[k]]
-        print(f'AXIS TICKS {args.bundle} vs {args.compare}: {len(diff) - len(outside)} of {len(diff)} differing sizes are ones where '
-              f'{args.compare} loses ticks and {args.bundle} shows more; {len(outside)} outside that')
-        for k in outside[:12]:
-            print('   OUTSIDE', k, b[k], '->', a[k])
-        if outside:
+        # review 3: the review 2 tick hold is withdrawn (it cost the header, the gridlines and whole visible rows);
+        # the bundle under test must equal the reference at every size, and the tick drop both show is OPEN
+        if diff:
             sys.exit(1)
+        print(f'AXIS TICKS OPEN (owner question): {len(failures(res[args.bundle]))} sizes where a wider list card shows fewer '
+              f'axis labels, the same as {args.compare}')
+        sys.exit(0)
     sys.exit(1 if failures(res[args.bundle]) else 0)
 
 

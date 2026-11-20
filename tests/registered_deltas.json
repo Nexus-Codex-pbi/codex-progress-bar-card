@@ -22,78 +22,6 @@
   "extreme__hc__wide": {
    "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
   },
-  "list__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "list__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "quantised__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "quantised__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "nocat__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "nocat__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "label-sort__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "label-sort__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "limit-thresholds__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "limit-thresholds__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "goal-thresholds__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "goal-thresholds__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "battery-current__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "battery-current__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "battery-max__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "battery-max__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "dup-current__light__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
-  "dup-current__dark__narrow": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "class": "review2-axis-ticks-kept"
-  },
   "nomax__light__narrow": {
    "reason": "Review 2 finding 4: when only one of Current Value and Max Value is bound, the setup message names only the missing field ('Add Max Value field to display progress bars.'), in the full, short and accessible messages. With neither bound the message is unchanged. Only the message text differs.",
    "class": "review2-missing-role-text"
@@ -744,10 +672,6 @@
    "reason": "Desktop round 2 item 2: with Current Value and Max Value both bound and no valid row, main said 'Add Current Value and Max Value fields'; the card now says the fields have no valid values. Only the message text differs where main's message fitted.",
    "test": "tests/nonchart_parity.py: DOM identical to main once the .progress-empty-text subtree is set aside"
   },
-  "review2-format-literals": {
-   "reason": "Review 2 findings 1 and 3 (owner approval: match what Power BI prints). Number formats from the data model now print as Power BI prints them: text in quotes is printed (0.0\" kg\" shows 12.3 kg), a percent sign in quotes or escaped is text and does not multiply by 100 (0.0\"%\" shows 12.3%), a very large finite percentage is printed in full instead of as infinity, and a format section that holds only text (such as a zero section \"none\") is printed. Formats with no quoted or escaped text print exactly as before.",
-   "test": "tests/format_parity.py: E (each class as an exact string on the row, tooltip and accessible name) and P (formats without quoted or escaped text, values below 1e300, identical to 97fe576)"
-  },
   "review2-unit-once": {
    "reason": "Review 2 finding 2: when the data model's format already prints the saved Value Unit (for example a 0.0% format with unit %), the unit is printed once instead of twice, on the row, in the tooltip and in the accessible name. A unit saved on a model format that prints no unit still prints.",
    "test": "tests/format_parity.py E: 'saved unit already printed by the model: once', 'saved kg already quoted by the model: once', 'explicit unit on a unitless model still prints'"
@@ -928,9 +852,14 @@
     "standards/state-norows/90x60/padabsent/title-on/hc"
    ]
   },
-  "review2-axis-ticks-kept": {
-   "reason": "Review 2 finding 8 (owner rule: a larger card never shows less): at list widths where widening the card used to drop the axis from seven labels (0 to 120 in 20s) to three (0, 60, 120) and add a header row, the card keeps the compact list, with all seven axis labels, until the wider layout can show the same seven. About 320 to 415 px wide with the default value column; nothing changes outside those widths.",
-   "test": "tests/axis_ticks.py (every size that differs from main is one where main loses ticks, and head never loses ticks as width grows); tests/legacy_parity.py class_holds: main has the header row, head does not, and head shows four more axis labels"
+  "grouping-follows-pattern": {
+   "reason": "Owner decision 2026-11-20 ('no comma by default'), matching Power BI's own visuals: a number shows a thousands separator only when its format asks for one (for example #,0); a value with format 0, or with no format string, that read 2,024 now reads 2024, on the row, in the tooltip and in the accessible name. A #,0.0% format now groups (it did not before). Layout moves only where the narrower or wider text resizes the value column.",
+   "test": "tests/legacy_parity.py and tests/grouping.py: head vs a counter-reference (the head built with numberFormat.ts as at f6f61d4) differs only by digit-group commas (text), plus style numbers (layout), each such render counted, and renders where the text changed what is drawn counted and named (fit); every other difference from main is the counter-reference's own registered verdict. tests/format_parity.py O/E: the recorded Microsoft reference."
+  },
+  "corner-accent-small-cards": {
+   "reason": "Owner decision 2026-11-20 (shared change): on a small card the corner accent scales down so it no longer crowds or overflows the card. Its arm is the set size, or a third of the card's shorter side when that is under 156 px (never under 12 px, never larger than the set size). Cards 156 px or more on their shorter side are unchanged.",
+   "test": "tests/legacy_matrix.py fits_class + sig_ok: the shorter inner side is under 156 px, each bracket's arm is min(main's arm, max(12, floor(side / 3))), the DOM with the brackets set aside equals main's, the PNG equals main's outside both renders' brackets, and every row's text, accessible name and LED segments equal main's; theme_cases.py B: 300x200 DOM-identical to e9c9023, brackets inside the card with no scrollbar at three sizes under 156 px",
+   "cases": []
   }
  }
 }

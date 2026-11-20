@@ -110,6 +110,8 @@ def themed_configs():
         'state-nodataview': ([], {}, {'noDataView': True}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
         'state-norows': ([], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
         'state-nomax': ([{'category': 'r0', 'current': 80}, {'category': 'r1', 'current': 15}], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing-max'),
+        # review 3 finding 5: the mirror state, Max Value bound and Current Value not
+        'state-nocurrent': ([{'category': 'r0', 'max': 80}, {'category': 'r1', 'max': 15}], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing-current'),
         'state-invalid': ([{'category': 'Depot 01', 'current': 'n/a', 'max': 0}, {'category': 'Depot 02', 'current': 40, 'max': -5}], {}, {},
                           tuple(render.THEMES), STATE_PADDINGS, 'invalid'),
     }
@@ -121,7 +123,8 @@ def messages():
     return {'missing': f"{t['Visual_EmptyState_Prefix']}{pair} {t['Visual_EmptyState_Suffix']}",
             'invalid': f"{pair} {t.get('Visual_NoValid_Suffix', '')}",
             # review 2 finding 4: Current Value bound, Max Value not: the message names only the missing field
-            'missing-max': f"{t['Visual_EmptyState_Prefix']}{t['Visual_Field_MaxValue']} {t['Visual_EmptyState_SuffixOne']}"}
+            'missing-max': f"{t['Visual_EmptyState_Prefix']}{t['Visual_Field_MaxValue']} {t['Visual_EmptyState_SuffixOne']}",
+            'missing-current': f"{t['Visual_EmptyState_Prefix']}{t['Visual_Field_CurrentValue']} {t['Visual_EmptyState_SuffixOne']}"}
 
 
 CHECK_JS = r"""(args) => {
@@ -357,19 +360,29 @@ UNIT_PATCH = ('value: "kg",\n        placeholder: "kg"', 'value: "",\n        pl
 
 
 def build_ref(kind):
-    """Bundle for --bundle main|dist, 'main-nounit' (main + the item 6 default) or 'ref:<commit>', built once into $PBC_OUT."""
-    out = render.OUT_ROOT / f'sb-{kind.replace(":", "-")}'
+    """Bundle for --bundle main|dist, 'main-nounit' (main + the item 6 default), 'ref:<commit>', or
+    'ref:<commit>+nf:<commit2>' (the first commit with src/shared/numberFormat.ts as at the second: the counter-reference
+    that isolates a formatter change, review 3 grouping-follows-pattern), built once into $PBC_OUT."""
+    out = render.OUT_ROOT / f'sb-{kind.replace(":", "-").replace("+", "_")}'
     if kind in ('main', 'main-nounit') or kind.startswith('ref:'):
         ref = kind[4:] if kind.startswith('ref:') else 'main'
+        nf = None
+        if '+nf:' in ref:
+            ref, nf = ref.split('+nf:')
         sha = subprocess.run(['git', '-C', str(REPO), 'rev-parse', ref], capture_output=True, text=True, check=True).stdout.strip()
+        if nf:
+            sha += '+nf:' + subprocess.run(['git', '-C', str(REPO), 'rev-parse', nf], capture_output=True, text=True, check=True).stdout.strip()
         bundle, stamp = out / 'out' / 'bundle' / 'visual.js', out / 'sha.txt'
         if bundle.exists() and stamp.exists() and stamp.read_text().strip() == sha:
             return bundle
         shutil.rmtree(out, ignore_errors=True)
         src = out / 'src'
         src.mkdir(parents=True)
-        archive = subprocess.run(['git', '-C', str(REPO), 'archive', sha], capture_output=True, check=True).stdout
+        archive = subprocess.run(['git', '-C', str(REPO), 'archive', sha.split('+')[0]], capture_output=True, check=True).stdout
         subprocess.run(['tar', '-x', '-C', str(src)], input=archive, check=True)
+        if nf:
+            (src / 'src' / 'shared' / 'numberFormat.ts').write_bytes(subprocess.run(
+                ['git', '-C', str(REPO), 'show', f'{nf}:src/shared/numberFormat.ts'], capture_output=True, check=True).stdout)
         if kind == 'main-nounit':
             settings = src / 'src' / 'settings.ts'
             text = settings.read_text()

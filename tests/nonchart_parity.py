@@ -2,24 +2,25 @@
 """Non-chart states vs main and vs 0a12eb6 (Desktop round 2, item 2): where the reference's state already fitted,
 the render is the reference's.
 
-States (as in tests/scrollbars.py themed_configs): no data view, no rows, Max Value not bound, both bound with no
-valid row. Each x quirks/standards page x light/dark/high contrast x title on/off x 90x60, 20x20, 110x420, 120x80,
+States (as in tests/scrollbars.py themed_configs): no data view, no rows, Max Value not bound, Current Value not bound
+(review 3 finding 5), both bound with no valid row. Each x quirks/standards page x light/dark/high contrast x title on/off x 90x60, 20x20, 110x420, 120x80,
 200x150, 300x200, 400x300, 588x617, 1280x400, 1280x720, Chromium with real scrollbars, with Content padding absent
 (vs main, which has no such setting) and absent/0/8/32 (vs 0a12eb6, the round-1 head, which has it; built from git into
 $PBC_OUT/sb-ref-0a12eb6). "Fitted" = the reference's card scrolls in neither direction. For those cases:
   missing-field states   DOM + PNG identical to main
   no valid values        DOM identical to main once each .progress-empty-text is emptied (registered class
                          item2-no-valid-values-text: only the message wording changed)
-  Max Value not bound    the same text-emptied DOM comparison (registered class review2-missing-role-text: the message
+  Max / Current Value not bound   the same text-emptied DOM comparison (registered class review2-missing-role-text: the message
                          names only the missing field; nothing bound keeps today's prompt, so no data view and no rows
                          stay DOM + PNG identical)
 Review 2 finding 7: a case the reference did NOT fit (its card scrolls) must render exactly as the reference, unless it
 is listed in the registered class missing-field-panel-fit, whose test is: the reference card scrolls, the head card
 scrolls in neither direction, and the DOM with the message text emptied and the panel's own attributes (style, role,
-aria-label, title on .progress-empty and its descendants), the card's width/height/transform/transform-origin (scaled below its
+aria-label, title, aria-hidden on .progress-empty and its descendants), the card's width/height/transform/transform-origin (scaled below its
 minimum size), and the title's display, wrapping and ellipsis properties and tooltip (the title shed or
-shortened with its tooltip; its text is still compared) and a card aria-label equal to the title text set aside, equals the reference's. A listed case the reference already fitted
-fails, and so does a listed case that no longer passes (stale).
+shortened with its tooltip; its text is still compared) and a card aria-label equal to the title text set aside, equals the reference's; and (review 3) the panel's accessible name is exactly the state's full explanation, its
+visible children are hidden from assistive technology, and it shows the full message, the short form or nothing. A listed
+case the reference already fitted fails, and so does a listed case that no longer passes (stale).
 Prints "NONCHART <state>: main fitted N/M; identical K/N" and exits 1 when any fitted case differs.
   python3 tests/nonchart_parity.py
 """
@@ -36,24 +37,47 @@ import scrollbars  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SIZES = [(90, 60), (20, 20), (110, 420), (120, 80), (200, 150), (300, 200), (400, 300), (588, 617), (1280, 400), (1280, 720)]
-STATES = ('state-nodataview', 'state-norows', 'state-nomax', 'state-invalid')
+STATES = ('state-nodataview', 'state-norows', 'state-nomax', 'state-nocurrent', 'state-invalid')
 PAGES = {'quirks': scrollbars.QUIRKS, 'standards': scrollbars.STANDARDS}
 REF = 'ref:0a12eb6'
 PADS = (None, 0, 8, 32)
 MOUNT = """async c => { PBC.instances.host?.visual.destroy?.(); document.body.replaceChildren(); PBC.mountVisual(c); await PBC.settle(); }"""
 READ = """() => { const c = document.querySelector('.progress-bar-card-container');
   const scrolls = c.scrollHeight > c.clientHeight || c.scrollWidth > c.clientWidth;
+  const e = c.querySelector('.progress-empty'), tx = c.querySelector('.progress-empty-text');
+  const named = e ? e.getAttribute('aria-label') : null;
+  const shown = tx && tx.getClientRects().length && getComputedStyle(tx).display !== 'none' ? tx.textContent : '';
+  const hidden = e ? Array.from(e.children).every(k => k.getAttribute('aria-hidden') === 'true') : false;
   const dom = pbcSerialize();
   document.querySelectorAll('.progress-empty-text').forEach(t => t.replaceChildren());
   const domNoText = pbcSerialize();
-  document.querySelectorAll('.progress-empty, .progress-empty *').forEach(e => ['style', 'role', 'aria-label', 'title'].forEach(k => e.removeAttribute(k)));
+  document.querySelectorAll('.progress-empty, .progress-empty *').forEach(e => ['style', 'role', 'aria-label', 'title', 'aria-hidden'].forEach(k => e.removeAttribute(k)));
   // the fit's card-level steps: the title shed into the card's aria-label (only when it names the title) and the card
   // scaled below its minimum size (the container's and title's own styles)
   const t = c.querySelector('.progress-bar-card-title');
   if (c.getAttribute('aria-label') && t && c.getAttribute('aria-label') === t.textContent) c.removeAttribute('aria-label');
   ['width', 'height', 'transform', 'transform-origin'].forEach(k => c.style.removeProperty(k));
   if (t) { ['display', 'overflow-wrap', 'white-space', 'overflow', 'text-overflow'].forEach(k => t.style.removeProperty(k)); t.removeAttribute('title'); }
-  return { scrolls, dom, domNoText, domPanelless: pbcSerialize() }; }"""
+  return { scrolls, dom, domNoText, domPanelless: pbcSerialize(), named, shown, hidden }; }"""
+
+
+def expected_text(key):
+    """Review 3: the exact explanation (the note's accessible name) and the visible forms allowed for a fitted state."""
+    t, m = render.strings(), scrollbars.messages()
+    if '/state-invalid/' in key:
+        return f"{m['invalid']} {t['Visual_NoValid_Detail']}", (m['invalid'], t['Visual_NoValid_Short'], '')
+    for state, msg in (('state-nomax', 'missing-max'), ('state-nocurrent', 'missing-current')):
+        if f'/{state}/' in key:
+            short = t['Visual_EmptyState_Prefix'] + t['Visual_Field_MaxValue' if state == 'state-nomax' else 'Visual_Field_CurrentValue']
+            return m[msg], (m[msg], short, '')
+    return m['missing'], (m['missing'], t['Visual_EmptyState_Short'], '')
+
+
+def text_ok(r, key):
+    """The fitted panel names the whole explanation once (its visible children hidden from assistive technology) and
+    shows the full message, its short form or nothing."""
+    name, shown = expected_text(key)
+    return r['named'] == name and r['shown'] in shown and r['hidden']
 
 
 def run(browser, bundle, mode):
@@ -103,7 +127,7 @@ def main():
         for state in STATES:
             keys = [k for k in res[ref] if f'/{state}/' in k and keep(k)]
             fitted = [k for k in keys if not res[ref][k]['scrolls']]
-            if state in ('state-invalid', 'state-nomax'):
+            if state in ('state-invalid', 'state-nomax', 'state-nocurrent'):
                 same = [k for k in fitted if res['head'][k]['domNoText'] == res[ref][k]['domNoText']]
                 textdiff = sum(1 for k in fitted if res['head'][k]['dom'] != res[ref][k]['dom'])
                 cls = 'item2-no-valid-values-text' if state == 'state-invalid' else 'review2-missing-role-text'
@@ -123,14 +147,14 @@ def main():
         if ref != 'main':
             continue
         # finding 7: cases main did not fit
-        textless = lambda k: '/state-invalid/' in k or '/state-nomax/' in k  # noqa: E731
+        textless = lambda k: '/state-invalid/' in k or '/state-nomax/' in k or '/state-nocurrent/' in k  # noqa: E731
         unfit = [k for k in res['main'] if keep(k) and res['main'][k]['scrolls']]
         same_u, fixed, bad = [], [], []
         for k in unfit:
             h, m = res['head'][k], res['main'][k]
             if (h['domNoText'] == m['domNoText'] if textless(k) else (h['dom'] == m['dom'] and h['png'] == m['png'])):
                 same_u.append(k)
-            elif k in fit_cases and not h['scrolls'] and h['domPanelless'] == m['domPanelless']:
+            elif k in fit_cases and not h['scrolls'] and h['domPanelless'] == m['domPanelless'] and text_ok(h, k):
                 fixed.append(k)
             else:
                 bad.append(k)
@@ -140,6 +164,7 @@ def main():
               f'unregistered {len(bad)}; listed but fitted on main {len(wrongly)}; stale {len(stale)}')
         for k in bad[:12]:
             print('   UNREGISTERED', k, 'head scrolls' if res['head'][k]['scrolls'] else 'head fits',
+                  'text ok' if text_ok(res['head'][k], k) else f"text wrong (named {res['head'][k]['named']!r}, shown {res['head'][k]['shown']!r}, children hidden {res['head'][k]['hidden']})",
                   'panel-less DOM equal' if res['head'][k]['domPanelless'] == res['main'][k]['domPanelless'] else 'panel-less DOM differs')
         for k in wrongly[:8]:
             print('   LISTED BUT FITTED ON MAIN', k)
@@ -148,7 +173,7 @@ def main():
         if bad or wrongly or stale:
             status = 1
         if '--write-registration' in sys.argv:
-            print('CANDIDATES ' + json.dumps(sorted(k for k in bad if not res['head'][k]['scrolls']
+            print('CANDIDATES ' + json.dumps(sorted(k for k in bad if not res['head'][k]['scrolls'] and text_ok(res['head'][k], k)
                                                     and res['head'][k]['domPanelless'] == res['main'][k]['domPanelless'])))
     sys.exit(status)
 

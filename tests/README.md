@@ -181,3 +181,33 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   tick count never falls as width grows, and with `--compare main` every differing size is one where main loses ticks.
   `legacy_parity.py` checks each case registered with a `class` against that class's test (`class_holds`).
 - `desktop1_mutations.sh` r3-* mutants (`MUT_ONLY='^r3-'`).
+
+## Review 3 (fix round 4): formatter oracle, unit tokens, colour forms, setup prompt, grouping, themes
+
+- Step 0: `src/shared/{numberFormat,cardSignature,…}.ts` re-copied from `_shared/formatting`; then numberFormat at
+  eaaa4f22 alone (owner decision 2026-11-20: a thousands separator only where the pattern has a grouping comma).
+- `format_parity.py` (replaces the P part and the review2-format-literals class): O takes every expectation from the
+  recorded Microsoft oracle (`_shared/tests/numberFormat.placement.oracle.json`, via `format_oracle.cjs`, which runs
+  the vendored formatter and the shared `classify()`): 192 cards, 32 per group (exponent, interior, negative, padded,
+  rawText, untouched), on both measures and three surfaces (pair, accessible name, tooltip); output is ref-equal or a
+  named class. U: the saved unit is dropped only when the model prints it as a whole token (17-case grid). E, M as before.
+- `colour_forms.py` (finding 4): CSS names, rgb(), hsl(), 3/4/8-digit and upper-case hex draw DOM-identical to #rrggbb
+  for the 9 repeating pickers (continuous/LED x light/dark x static/fx) and 5 single colours.
+- `setup_prompt.py` (findings 6, 7): G 1 px width and height ladders 20x20..400x300 x 5 states x title x page: the
+  visible prompt never gets shorter as the card grows and is never part drawn. A (CDP accessibility tree): each
+  sentence of the explanation is read exactly once, with no short form beside it.
+- `grouping.py` + `legacy_parity.py`: class `grouping-follows-pattern` is proven against a counter-reference, head built
+  with numberFormat as at f6f61d4 (`scrollbars.build_ref('ref:HEAD+nf:f6f61d4')`; commit first, it builds HEAD): every
+  head-vs-counter-reference difference is separators only (`text`), style numbers only (`layout`), or counted
+  separately as `fit`; head-vs-main differences outside it must be the counter-reference's own registered verdicts.
+- `theme_cases.py` (carried A-D) vs e9c9023: A Automatic on a dark page paints #0d0d24 only when no Background colour
+  was saved or rule-resolved (every other arm DOM-identical); B corner accent inside the card at three sizes under
+  156 px; C a colour saved equal to its default is kept (absent arms identical); D a default bar/LED mark reads >= 3:1
+  against the painted track from pixels wherever the Background is painted; at transparency 100 DOM-identical (OPEN
+  count printed).
+- Item E `legacy_matrix.py`: every differing pair is saved (DOM + PNG) under `$PBC_OUT/legacy-matrix-diffs/` and
+  re-rendered once before any verdict. Registered classes also require each row's exact text, accessible name and
+  every LED segment's colour to equal main.
+- `axis_ticks.py`: the review 2 tick hold is withdrawn (it cost header, gridlines and rows); `--compare main` must be
+  identical; without it, sizes where a wider card shows fewer ticks are printed as an OPEN owner question.
+- `desktop1_mutations.sh` r4-* mutants (`MUT_ONLY='^r4-'`); r3-f8-* retired with the code they mutated.

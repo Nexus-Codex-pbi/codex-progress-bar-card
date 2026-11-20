@@ -12,6 +12,11 @@ by name, and each case to satisfy its class's mechanical test:
                            scroll, and in the list layout every row's accessible name carries the scale its shed
                            axis drew ("scale 0 to 120% of target")
 
+  corner-accent-small-cards (review 3, shared owner decision 2026-11-20) the card's shorter inner side is under 156 px
+                           and only the corner accent differs: each bracket's arm is min(main's, max(12, floor(side / 3))),
+                           the DOM with the brackets set aside equals main, the PNG equals main outside both renders'
+                           brackets, and every row reads as main. Every other class also requires the accent to be main's
+                           or this formula (sig_ok).
   led-strip-edge-overrun   (review 2 finding 7) main drew an LED strip past its track edge (a block more than 0.5 px
                            outside the track's inner box) and neither card scrolls; here every block sits inside its
                            track, and everything outside the corrected strips equals main: the DOM with the LED
@@ -20,6 +25,11 @@ by name, and each case to satisfy its class's mechanical test:
                            strips already fitted on main fails this test, so it can never be registered here.
 
 Anything else is a defect, never a registration. A registered case that no longer differs is stale and fails too.
+
+Review 3: every class also requires each row's exact text, its accessible name (item 3 adds only its scale) and every
+LED segment's colour, opacity and border to equal main (same_reading). Item E: before any verdict every differing pair
+is saved (both DOMs and PNGs) under $PBC_OUT/legacy-matrix-diffs/<page>/<a>-vs-<b>/ and re-rendered once in a fresh
+page per bundle; the line "LEGACY MATRIX item E" counts how many re-renders agree with the run.
 
 Matrix: quirks + standards page x 90x60, 110x420, 300x200, 588x617, 1280x720 x light/dark/high contrast x 1/4/12/60
 rows x list, grid, LED list, LED grid (2 x 240), Chromium with its real scrollbars (as Desktop paints them), the
@@ -38,6 +48,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -53,20 +64,33 @@ ROWS = (1, 4, 12, 60)
 LAYOUTS = ('list', 'grid', 'LED', 'gridLED')
 PAGES = {'quirks': '<html><head></head><body style="margin:0"></body></html>',
          'standards': '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"></body></html>'}
-CLASSES = ('row-list-scroller', 'item3-one-row-min-size', 'led-strip-edge-overrun')
+CLASSES = ('row-list-scroller', 'item3-one-row-min-size', 'led-strip-edge-overrun', 'corner-accent-small-cards')
 MOUNT = """async c => { PBC.instances.host?.visual.destroy?.(); document.body.replaceChildren(); PBC.mountVisual(c); await PBC.settle(); }"""
 MEASURE = """() => { const c = document.querySelector('.progress-bar-card-container');
   const rows = Array.from(c.querySelectorAll('.progress-row'));
   return { cardScrolls: c.scrollHeight > c.clientHeight || c.scrollWidth > c.clientWidth, scroller: !!c.querySelector('[data-pbc-scroller]'),
-           aria: rows.map(r => r.getAttribute('aria-label') || ''), axisShown: Array.from(c.querySelectorAll('*')).some(e => e.textContent === '% OF TARGET' && e.getClientRects().length),
+           aria: rows.map(r => r.getAttribute('aria-label') || ''),
+           rowText: rows.map(r => r.textContent),
+           sigDom: Array.from(c.querySelectorAll('.codex-card-signature')).map(e => e.outerHTML).join('|'),
+           arms: Array.from(c.querySelectorAll('.codex-card-signature')).map(e => [parseFloat(e.style.width), Math.min(e.parentElement.clientWidth, e.parentElement.clientHeight)]),
+           leds: rows.map(r => Array.from(r.querySelectorAll('.progress-track > div > span')).map(b => { const cs = getComputedStyle(b); return cs.backgroundColor + ' ' + cs.opacity + ' ' + cs.borderColor; })),
+           axisShown: Array.from(c.querySelectorAll('*')).some(e => e.textContent === '% OF TARGET' && e.getClientRects().length),
            ledOverrun: (() => { let worst = 0; for (const t of c.querySelectorAll('.progress-track')) { const tb = t.getBoundingClientRect(), cs = getComputedStyle(t);
              const l = tb.left + parseFloat(cs.borderLeftWidth), r = tb.right - parseFloat(cs.borderRightWidth);
              for (const b of t.querySelectorAll(':scope > div > span')) { const bb = b.getBoundingClientRect(); worst = Math.max(worst, l - bb.left, bb.right - r); } }
              return worst; })() }; }"""
 # review 2 finding 7: the DOM with every LED block's own style attribute set aside (restored afterwards)
+# (review 3: the corner signature is set aside too; sig_ok() holds it separately)
 STRIPLESS = """() => { const blocks = Array.from(document.querySelectorAll('.progress-track > div > span'));
   const saved = blocks.map(b => b.getAttribute('style')); blocks.forEach(b => b.removeAttribute('style'));
-  const dom = pbcSerialize(); blocks.forEach((b, i) => saved[i] === null ? null : b.setAttribute('style', saved[i])); return dom; }"""
+  const sigs = Array.from(document.querySelectorAll('.codex-card-signature')).map(e => [e, e.parentNode, e.nextSibling]);
+  sigs.forEach(([e]) => e.remove());
+  const dom = pbcSerialize(); sigs.forEach(([e, p, n]) => p.insertBefore(e, n));
+  blocks.forEach((b, i) => saved[i] === null ? null : b.setAttribute('style', saved[i])); return dom; }"""
+# review 3 corner-accent-small-cards: the DOM with the corner signature brackets set aside (restored afterwards)
+SIGLESS = """() => { const sigs = Array.from(document.querySelectorAll('.codex-card-signature')).map(e => [e, e.parentNode, e.nextSibling]);
+  sigs.forEach(([e]) => e.remove()); const dom = pbcSerialize(); sigs.forEach(([e, p, n]) => p.insertBefore(e, n)); return dom; }"""
+ACCENT_LIMIT = 156  # 52 px arm / (1/3): below this shorter inner side the shared accent scales down
 
 
 def rows(n):
@@ -109,40 +133,64 @@ def render_all(browser, bundle, implicit, mode):
         shot = page.screenshot()
         failed = page.evaluate('PBC.instances.host.receipts.failed')
         out[name] = {'dom': hashlib.sha256(dom.encode()).hexdigest(), 'png': hashlib.sha256(shot).hexdigest(),
-                     'failed': failed, **page.evaluate(MEASURE)}
+                     'domText': dom, 'shot': shot, 'failed': failed, **page.evaluate(MEASURE)}
         if 'LED' in lay:  # finding 7: the render outside the corrected strips
             out[name]['domStripless'] = hashlib.sha256(page.evaluate(STRIPLESS).encode()).hexdigest()
-            out[name]['pngMasked'] = page.screenshot(mask=[page.locator('.progress-track'), page.locator('.progress-track > div > span')], mask_color='#ff00ff')
+            out[name]['pngMasked'] = page.screenshot(mask=[page.locator('.progress-track'), page.locator('.progress-track > div > span'),
+                                                           page.locator('.codex-card-signature')], mask_color='#ff00ff')
+        if min(size) < ACCENT_LIMIT:  # review 3: the render outside the corner accent
+            out[name]['domSigless'] = hashlib.sha256(page.evaluate(SIGLESS).encode()).hexdigest()
+            out[name]['pngSigless'] = page.screenshot(mask=[page.locator('.codex-card-signature')], mask_color='#ff00ff')
     out['__errors__'] = errors
     page.close()
     return out
 
 
-def rerender_alone(bundle_a, bundle_b, implicit, mode, name):
-    """A difference that fits no class is re-rendered alone (fresh page per bundle, nothing before it). Returns the
-    fields that still differ; [] means the difference came from the long run (timing under load), reported by name."""
-    case = [c for c in cases() if c[0] == name][0]
-    _, size, theme, n, lay = case
-    got = []
+def config_for(name):
+    _, size, theme, n, lay = [c for c in cases() if c[0] == name][0]
+    data = DATASETS['rail/' if name.startswith('rail/') else '']
+    return size, dict(width=size[0], height=size[1], rows=data(n), strings=render.strings(),
+                      objects={'barSettings': {'layout': 'grid' if 'grid' in lay else 'list', 'quantisedMode': 'LED' in lay}},
+                      **render.THEMES[theme])
+
+
+def rerender_pairs(jobs):
+    """Review 3 item E: every pair that differed in the long run is re-rendered once, in this process, each bundle on a
+    fresh page with nothing before it. jobs: [(key, bundle_a, bundle_b, implicit, mode, name)]. Returns
+    {key: fields that differ on the re-render}."""
+    out = {}
+    if not jobs:
+        return out
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'],
                                          ignore_default_args=['--hide-scrollbars'])
-        for bundle in (bundle_a, bundle_b):
-            page = browser.new_page(reduced_motion='reduce', viewport={'width': size[0], 'height': size[1]}, device_scale_factor=1)
-            page.set_content(PAGES[mode])
-            page.add_script_tag(path=str(bundle))
-            page.add_script_tag(path=str(HERE / 'host.js'))
-            page.add_script_tag(path=str(HERE / 'normalize.js'))
-            render.implicit_unit(page, implicit)
-            data = DATASETS['rail/' if name.startswith('rail/') else '']
-            page.evaluate(MOUNT, dict(width=size[0], height=size[1], rows=data(n), strings=render.strings(),
-                                      objects={'barSettings': {'layout': 'grid' if 'grid' in lay else 'list', 'quantisedMode': 'LED' in lay}},
-                                      **render.THEMES[theme]))
-            got.append({'dom': hashlib.sha256(page.evaluate('pbcSerialize()').encode()).hexdigest(),
-                        'png': hashlib.sha256(page.screenshot()).hexdigest()})
-            page.close()
+        for key, bundle_a, bundle_b, implicit, mode, name in jobs:
+            size, config = config_for(name)
+            got = []
+            for bundle in (bundle_a, bundle_b):
+                page = browser.new_page(reduced_motion='reduce', viewport={'width': size[0], 'height': size[1]}, device_scale_factor=1)
+                page.set_content(PAGES[mode])
+                page.add_script_tag(path=str(bundle))
+                page.add_script_tag(path=str(HERE / 'host.js'))
+                page.add_script_tag(path=str(HERE / 'normalize.js'))
+                render.implicit_unit(page, implicit)
+                page.evaluate(MOUNT, config)
+                got.append({'dom': hashlib.sha256(page.evaluate('pbcSerialize()').encode()).hexdigest(),
+                            'png': hashlib.sha256(page.screenshot()).hexdigest()})
+                page.close()
+            out[key] = [k for k in ('dom', 'png') if got[0][k] != got[1][k]]
         browser.close()
-    return [k for k in ('dom', 'png') if got[0][k] != got[1][k]]
+    return out
+
+
+def save_pair(root, a, b, key, ra, rb):
+    """Review 3 item E: both DOMs and both PNGs of a differing pair, under $PBC_OUT/legacy-matrix-diffs."""
+    d = root / f'{a}-vs-{b}'
+    d.mkdir(parents=True, exist_ok=True)
+    safe = key.replace('/', '_')
+    for tag, r in ((a, ra), (b, rb)):
+        (d / f'{safe}.{tag}.txt').write_text(r['domText'])
+        (d / f'{safe}.{tag}.png').write_bytes(r['shot'])
 
 
 def same_outside_mask(a, b):
@@ -157,16 +205,40 @@ def same_outside_mask(a, b):
     return all(pa == pb or pa == magenta or pb == magenta for pa, pb in zip(ia.getdata(), ib.getdata()))
 
 
+def same_reading(head, main, aria_suffix=''):
+    """Review 3: every registered class keeps each row's exact text and accessible name (an item 3 shed axis appends its
+    scale to the name), and each LED segment's lit state and colour, segment by segment."""
+    return (head['rowText'] == main['rowText'] and head['aria'] == [a + aria_suffix for a in main['aria']]
+            and head['leds'] == main['leds'])
+
+
+def sig_ok(size, head, main):
+    """Review 3 (owner decision 2026-11-20, shared Step 0): the corner signature equals main's, or the card's shorter
+    inner side is under 156 px and every bracket's arm is min(main's arm, max(12, floor(shorter inner side / 3)))."""
+    if head['sigDom'] == main['sigDom']:
+        return True
+    w, h = (int(x) for x in size.split('x'))
+    return (min(w, h) < ACCENT_LIMIT and len(head['arms']) == len(main['arms']) > 0
+            and all(ha == min(ma, max(12, side // 3)) for (ha, side), (ma, _) in zip(head['arms'], main['arms'])))
+
+
 def fits_class(cls, name, head, main):
     size, n, lay = name.removeprefix('rail/').split('/')[0], int(name.removeprefix('rail/').split('/')[2]), name.removeprefix('rail/').split('/')[3]
+    if not sig_ok(size, head, main):
+        return False
+    if cls == 'corner-accent-small-cards':  # only the accent differs
+        return (head['sigDom'] != main['sigDom'] and 'domSigless' in head and head['domSigless'] == main['domSigless']
+                and same_outside_mask(head['pngSigless'], main['pngSigless']) and same_reading(head, main))
     if cls == 'row-list-scroller':
-        return main['cardScrolls'] and not head['cardScrolls'] and head['scroller']
+        return main['cardScrolls'] and not head['cardScrolls'] and head['scroller'] and same_reading(head, main)
     if cls == 'item3-one-row-min-size':
-        aria_ok = lay not in ('list', 'LED') or head['axisShown'] or all('scale 0 to 120% of target' in a for a in head['aria'])
-        return size == '90x60' and n == 1 and main['cardScrolls'] and not head['cardScrolls'] and not head['scroller'] and aria_ok
+        shed = lay in ('list', 'LED') and not head['axisShown']
+        return (size == '90x60' and n == 1 and main['cardScrolls'] and not head['cardScrolls'] and not head['scroller']
+                and same_reading(head, main, ', scale 0 to 120% of target' if shed else ''))
     if cls == 'led-strip-edge-overrun':
         return ('LED' in lay and main['ledOverrun'] > 0.5 and head['ledOverrun'] <= 0.01 and not main['cardScrolls']
-                and not head['cardScrolls'] and head['domStripless'] == main['domStripless'] and same_outside_mask(head['pngMasked'], main['pngMasked']))
+                and not head['cardScrolls'] and head['domStripless'] == main['domStripless'] and same_outside_mask(head['pngMasked'], main['pngMasked'])
+                and same_reading(head, main))
     return False
 
 
@@ -190,6 +262,26 @@ def main():
         browser.close()
     status = 0
     found = {cls: [] for cls in CLASSES}
+    # review 3 item E: save every differing pair and re-render it once, before any verdict
+    diff_root = render.OUT_ROOT / 'legacy-matrix-diffs'
+    shutil.rmtree(diff_root, ignore_errors=True)
+    jobs = []
+    for mode in PAGES:
+        for a, b in (('head', 'main'), ('head-nounit', 'main-nounit')):
+            for name, *_ in cases():
+                ra, rb = res[(mode, a)][name], res[(mode, b)][name]
+                if ra['dom'] != rb['dom'] or ra['png'] != rb['png']:
+                    save_pair(diff_root / mode, a, b, name, ra, rb)
+                    jobs.append(((mode, a, name), bundles[a][0], bundles[b][0], bundles[a][1], mode, name))
+    again = rerender_pairs(jobs)
+    agree = sum(1 for (mode, a, name), still in again.items()
+                if still == [k for k in ('dom', 'png') if res[(mode, a)][name][k] != res[(mode, {'head': 'main', 'head-nounit': 'main-nounit'}[a])][name][k]])
+    print(f'LEGACY MATRIX item E: {len(jobs)} differing pairs saved (DOM + PNG, {diff_root}); re-rendered once: {agree} agree with the run, '
+          f'{len(jobs) - agree} do not')
+    for (mode, a, name), still in again.items():
+        in_run = [k for k in ('dom', 'png') if res[(mode, a)][name][k] != res[(mode, {'head': 'main', 'head-nounit': 'main-nounit'}[a])][name][k]]
+        if still != in_run:
+            print(f'   RE-RENDER DISAGREES {mode}/{name} ({a}): run differed in {in_run}, re-render in {still}')
     for mode in PAGES:
         verdicts = {}
         for a, b in (('head', 'main'), ('head-nounit', 'main-nounit')):
@@ -210,7 +302,7 @@ def main():
                 fitting = [cls for cls in CLASSES if fits_class(cls, name, A[name], Bm[name])]
                 if not fitting:
                     in_run = [k for k in ('dom', 'png') if A[name][k] != Bm[name][k]]
-                    still = rerender_alone(bundles[a][0], bundles[b][0], bundles[a][1], mode, name)
+                    still = again[(mode, a, name)]
                     if still:
                         defects.append(f'{key} (differs in {in_run} in the run, {still} re-rendered alone)')
                     else:

@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Review 2 findings 1, 2 and 3 (Step 0 shared formatter + one unit-aware formatter): value text vs 97fe576.
+"""Value text against the RECORDED reference (review 3 finding 2; owner decision 2026-11-20 "no comma by default").
 
-  P  prediction: for model formats with no quoted or escaped text and values below 1e300, the row's value pair, its
-     accessible name and its tooltip Current/Max items are identical to 97fe576 (the head before this round, built
-     from git), with no unit saved and with Value Unit "kg" saved. Corpus: FORMATS x VALUES below, both page modes.
-  E  the owner-approved output classes ("match what Power BI prints"), each an exact expected string on all three
-     surfaces: a quoted percent sign is text with no x100; quoted text is printed; a huge finite percentage is printed
-     in full, never as infinity; a text-only zero section is printed; a saved Value Unit the model already prints is
-     printed once; an explicit unit on a unitless model still prints.
+  O  oracle: rows sampled from _shared/tests/numberFormat.placement.oracle.json (what Microsoft's formattingutils 6.1.2
+     printed, en-US), every group (exponent, padded, interior, rawText, negative, untouched), one row on Current Value
+     and a positive row of the same format on Max Value per card. The row's value pair, its accessible name and its
+     tooltip Current/Max items must print the reference, or, where the shared formatter differs from it, a NAMED class
+     of difference from _shared/tests/numberFormat.placement.cjs classify() (tests/format_oracle.cjs). No expectation
+     comes from a previous head.
+  U  review 3 finding 3: a saved Value Unit is dropped only when the model text already prints it as a whole token
+     (at either end, bounded by a space, a digit or the end, same case): g with kg, m with km, t with kt, h with hrs
+     still print; kg with kg, % with %, hrs with hrs print once; no unit saved prints none.
+  E  owner-approved classes, each an exact string on all three surfaces (review 2), plus the grouping rule: a format
+     without a grouping comma prints no thousands separator (0.0 prints 2000 as 2000.0), #,0 groups.
+  M  review 2 finding 4: the setup message names only the missing field.
 
-  M  review 2 finding 4: the setup message names only the missing field in its full (visible at 300x200), short
-     (visible at 90x60, the full text as its tooltip) and accessible forms; with neither value field bound the
-     message is today's.
-
-  python3 tests/format_parity.py
-Prints the bundle paths and sha256s, "FORMAT P: N/M identical to 97fe576" and "FORMAT E: N/M as expected"; exits 1 on
-any miss.
+  python3 tests/format_parity.py [--bundle PATH]
+Prints the bundle path and sha256 and "FORMAT O/U/E/M" lines; exits 1 on any miss.
 """
+import argparse
+import collections
 import hashlib
-import itertools
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -30,13 +33,6 @@ import scrollbars  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PAGES = {'quirks': scrollbars.QUIRKS, 'standards': scrollbars.STANDARDS}
-REF = 'ref:97fe576'
-FORMATS = [None, '', 'General', '0', '0.0', '0.00', '#,0', '#,0.00', '#,0.###', '0%', '0.0%', '0.00%', '#,0.0%',
-           '0.0E+00', '#,0,K', '#,0.0,,M', '0;-0', '0.0;(0.0)', '#,0;(#,0);-', '0.00;-0.00;0', '$#,0.00', '$#,0;($#,0)',
-           '€#,0.0', '#,0 €', '0.0 kg', '#,0.0 %', '00000', '#,##0.00;[Red]-#,##0.00']
-VALUES = [(12.25, 50), (0, 100), (-3, 87), (1234567.891, 2000000), (0.004, 0.5), (99.95, 100), (1e12, 2e12),
-          (-0.5, 1), (45, 87), (1e299, 2e299)]
-UNITS = (None, 'kg')
 MOUNT = """async c => { PBC.instances.host?.visual.destroy?.(); document.body.replaceChildren(); PBC.mountVisual(c); await PBC.instances.host.receipts.licence; }"""
 READ = """() => { const r = document.querySelector('.progress-row'); if (!r) return null;
   const divs = Array.from(r.querySelectorAll('div')).filter(e => !e.children.length && e.textContent.trim());
@@ -55,7 +51,22 @@ EXPECT = [
     ('saved unit already printed by the model: once', 12.25, 50, '0.0%', '%', '1225.0% / 5000.0%', 'A: 1225.0% / 5000.0%, ', 'Current=1225.0% ; Max=5000.0%'),
     ('saved kg already quoted by the model: once', 12.25, 50, '0.0" kg"', 'kg', '12.3 kg / 50.0 kg', 'A: 12.3 kg / 50.0 kg, ', 'Current=12.3 kg ; Max=50.0 kg'),
     ('explicit unit on a unitless model still prints', 12.25, 50, '#,0', 'kg', '12 / 50 kg', 'A: 12 / 50 kg, ', 'Current=12 kg ; Max=50 kg'),
+    # owner decision 2026-11-20 ("no comma by default"); the round 3 pin "0.0 prints 2000 as 2,000.0" is withdrawn
+    ('0.0 prints no thousands separator', 2000, 4000, '0.0', None, '2000.0 / 4000.0', 'A: 2000.0 / 4000.0, ', 'Current=2000.0 ; Max=4000.0'),
+    ('0 prints no thousands separator', 2024, 5000, '0', None, '2024 / 5000', 'A: 2024 / 5000, ', 'Current=2024 ; Max=5000'),
+    ('#,0 groups', 2024, 5000, '#,0', None, '2,024 / 5,000', 'A: 2,024 / 5,000, ', 'Current=2,024 ; Max=5,000'),
+    ('#,0.0% groups', 20.24, 50, '#,0.0%', None, '2,024.0% / 5,000.0%', 'A: 2,024.0% / 5,000.0%, ', 'Current=2,024.0% ; Max=5,000.0%'),
 ]
+# finding 3: (saved unit, model format, unit printed after the model text?)
+UNIT_GRID = [
+    ('g', '0.0" kg"', True), ('kg', '0.0" kg"', False), ('KG', '0.0" kg"', True),
+    ('m', '0" km"', True), ('km', '0" km"', False),
+    ('t', '0" kt"', True), ('kt', '0" kt"', False),
+    ('%', '0.0%', False), ('%', '0.0 %', False), (' %', '0.0%', False),
+    ('h', '0" hrs"', True), ('hrs', '0" h"', True), ('hrs', '0" hrs"', False),
+    ('kg', '"kg "0.0', False), ('g', '"kg "0.0', True), ('kg', '#,0', True), (None, '0.0" kg"', False),
+]
+ORACLE_PER_GROUP = 32
 
 
 EMPTY = """() => { const e = document.querySelector('.progress-empty'); if (!e) return null; const t = e.querySelector('.progress-empty-text');
@@ -112,57 +123,113 @@ def open_page(browser, bundle, mode):
     return page, errors
 
 
+def node(*args, stdin=None):
+    out = subprocess.run(['node', str(HERE / 'format_oracle.cjs'), *args], input=stdin, capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def oracle_cards():
+    """Per group: the rows the shared formatter prints differently (each in a named class) first, then evenly spaced
+    rows, up to ORACLE_PER_GROUP cards; each card pairs a row on Current Value with a positive row of the same format
+    on Max Value (the visual draws only rows whose Max is above 0)."""
+    rows = node('sample')['rows']
+    unnamed = [r for r in rows if r[3] != r[4] and not r[5]]
+    cards = []
+    for group in dict.fromkeys(r[0] for r in rows):
+        mine = [r for r in rows if r[0] == group]
+        positive = collections.defaultdict(list)
+        for r in rows:
+            if isinstance(r[1], (int, float)) and 0 < r[1] < 1e300:
+                positive[r[2]].append(r)
+        named = [r for r in mine if r[5]]
+        step = max(1, len(mine) // ORACLE_PER_GROUP)
+        picked, seen = [], set()
+        for r in named[:ORACLE_PER_GROUP // 3] + mine[::step]:
+            if len(picked) >= ORACLE_PER_GROUP or id(r) in seen:
+                continue
+            partners = sorted((p for p in positive[r[2]] if p is not r), key=lambda p: (p[0] != group, rows.index(p) % 7))
+            if not partners:
+                continue
+            seen.add(id(r))
+            picked.append((r, partners[len(picked) % len(partners)]))
+        cards += picked
+    return cards, unnamed
+
+
 def main():
-    head = render.OUT_ROOT / 'bundle' / 'visual.js'
-    ref = scrollbars.build_ref(REF)
-    for which, b in (('head', head), (REF, ref)):
-        print(f'BUNDLE {which} {b} sha256 {hashlib.sha256(Path(b).read_bytes()).hexdigest()}')
-    p_ok = p_total = e_ok = e_total = m_ok = m_total = 0
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
+    args = ap.parse_args()
+    bundle = Path(args.bundle)
+    print(f'BUNDLE {bundle} sha256 {hashlib.sha256(bundle.read_bytes()).hexdigest()}')
+    cards, unnamed = oracle_cards()
+    unit_fmt = node('eval', stdin=json.dumps([[v, f] for _, f, _ in UNIT_GRID for v in (12.25, 50)]))
+    o_ok = o_total = u_ok = u_total = e_ok = e_total = m_ok = m_total = 0
+    covered = collections.defaultdict(set)
+    classes = collections.Counter()
     lines, errors = [], []
     with sync_playwright() as runner:
         browser = scrollbars.launch(runner)
         for mode in PAGES:
-            got = {}
-            for which, b in (('head', head), ('ref', ref)):
-                page, errs = open_page(browser, b, mode)
-                for fmt, (cur, mx), unit in itertools.product(FORMATS, VALUES, UNITS):
-                    page.evaluate(MOUNT, config(cur, mx, fmt, unit))
-                    got[(which, fmt, cur, mx, unit)] = page.evaluate(READ)
-                if which == 'head':
-                    m = setup_checks(page)
-                    m_ok += m[0]
-                    m_total += m[1]
-                    lines += [f'{line} [{mode}]' for line in m[2]]
-                    for name, cur, mx, fmt, unit, pair, aria, tip in EXPECT:
-                        page.evaluate(MOUNT, config(cur, mx, fmt, unit))
-                        r = page.evaluate(READ)
-                        e_total += 1
-                        if pair is None:  # huge finite: digits, no infinity sign, on all three surfaces
-                            ok = r['pair'] is not None and all('∞' not in (r[k] or '') and 'Infinity' not in (r[k] or '') for k in ('pair', 'aria', 'tip')) \
-                                and r['pair'].split(' / ')[0].replace(',', '').rstrip('%').replace('.', '').isdigit()
-                        else:
-                            ok = r['pair'] == pair and aria in (r['aria'] or '') and r['tip'] == tip
-                        if ok:
-                            e_ok += 1
-                        else:
-                            lines.append(f'  MISS E {mode}/{name}: got {r}')
-                errors += errs
-                page.close()
-            for fmt, (cur, mx), unit in itertools.product(FORMATS, VALUES, UNITS):
-                p_total += 1
-                a, b = got[('head', fmt, cur, mx, unit)], got[('ref', fmt, cur, mx, unit)]
-                if a == b:
-                    p_ok += 1
+            page, errs = open_page(browser, bundle, mode)
+            for c, m in cards:
+                page.evaluate(MOUNT, config(c[1], m[1], c[2], None))
+                r = page.evaluate(READ)
+                ec, em = c[4], m[4]  # the formatter's own text: equal to the reference, or a named class (checked above)
+                pair = f'{ec} / {em}'
+                o_total += 1
+                if r and r['pair'] == pair and f'A: {pair}, ' in (r['aria'] or '') and r['tip'] == f'Current={ec} ; Max={em}':
+                    o_ok += 1
+                    if mode == 'standards':
+                        for row, measure in ((c, 'current'), (m, 'max')):
+                            covered[(row[0], measure)].add((row[1], row[2]))
+                            classes[row[5] or 'equal to reference'] += 1
                 else:
-                    lines.append(f'  DIFFERS P {mode} fmt={fmt!r} {cur}/{mx} unit={unit}: head {a} ref {b}')
+                    lines.append(f'  MISS O {mode} {c[0]} fmt={c[2]!r} {c[1]}/{m[1]}: want pair {pair!r} (ref {c[3]!r} / {m[3]!r}); got {r}')
+            for i, (unit, fmt, printed) in enumerate(UNIT_GRID):
+                page.evaluate(MOUNT, config(12.25, 50, fmt, unit))
+                r = page.evaluate(READ)
+                fc, fm = unit_fmt[2 * i], unit_fmt[2 * i + 1]
+                tail = f' {unit}' if printed else ''
+                pair = f'{fc} / {fm}{tail}'
+                u_total += 1
+                if r and r['pair'] == pair and f'A: {pair}, ' in (r['aria'] or '') and r['tip'] == f'Current={fc}{tail} ; Max={fm}{tail}':
+                    u_ok += 1
+                else:
+                    lines.append(f'  MISS U {mode} unit={unit!r} fmt={fmt!r}: want {pair!r}; got {r}')
+            m_res = setup_checks(page)
+            m_ok += m_res[0]
+            m_total += m_res[1]
+            lines += [f'{line} [{mode}]' for line in m_res[2]]
+            for name, cur, mx, fmt, unit, pair, aria, tip in EXPECT:
+                page.evaluate(MOUNT, config(cur, mx, fmt, unit))
+                r = page.evaluate(READ)
+                e_total += 1
+                if pair is None:  # huge finite: digits, no infinity sign, on all three surfaces
+                    ok = r['pair'] is not None and all('∞' not in (r[k] or '') and 'Infinity' not in (r[k] or '') for k in ('pair', 'aria', 'tip')) \
+                        and r['pair'].split(' / ')[0].replace(',', '').rstrip('%').replace('.', '').isdigit()
+                else:
+                    ok = r['pair'] == pair and aria in (r['aria'] or '') and r['tip'] == tip
+                if ok:
+                    e_ok += 1
+                else:
+                    lines.append(f'  MISS E {mode}/{name}: got {r}')
+            errors += errs
+            page.close()
         browser.close()
-    print(f'FORMAT P: {p_ok}/{p_total} identical to 97fe576 ({len(FORMATS)} formats x {len(VALUES)} value pairs x {len(UNITS)} unit states x 2 pages; '
-          f'row pair, accessible name, tooltip)')
+    groups = sorted({g for g, _ in covered})
+    print(f'FORMAT O: {o_ok}/{o_total} cards print the recorded reference or a named class on the row pair, accessible name '
+          f'and tooltip ({len(cards)} cards x 2 pages); oracle rows the formatter prints in no named class: {len(unnamed)}')
+    print('FORMAT O rows covered (standards page): ' + ', '.join(
+        f'{g} current {len(covered[(g, "current")])} max {len(covered[(g, "max")])}' for g in groups)
+        + f'; distinct {len({k for v in covered.values() for k in v})}')
+    print('FORMAT O classes: ' + json.dumps(dict(sorted(classes.items()))))
+    print(f'FORMAT U: {u_ok}/{u_total} unit cases as expected ({len(UNIT_GRID)} x 2 pages)')
     print(f'FORMAT E: {e_ok}/{e_total} as expected; {len(errors)} page errors')
     print(f'FORMAT M: {m_ok}/{m_total} setup messages name only the missing field')
     for line in lines[:30]:
         print(line)
-    sys.exit(0 if p_ok == p_total and e_ok == e_total and m_ok == m_total and not errors else 1)
+    sys.exit(0 if o_ok == o_total and not unnamed and u_ok == u_total and e_ok == e_total and m_ok == m_total and not errors else 1)
 
 
 if __name__ == '__main__':

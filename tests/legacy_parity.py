@@ -34,6 +34,9 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 from scrollbars import build_ref  # noqa: E402
+import grouping  # noqa: E402
+
+GROUP_OLD = 'ref:HEAD+nf:f6f61d4'
 
 HERE = Path(__file__).resolve().parent
 TICK = re.compile(r'^\s*"(0|20|40|60|80|100|120)"$')
@@ -54,13 +57,27 @@ def empty_text_removed(dom):
     return '\n'.join(out)
 
 
+def empty_text(dom):
+    """Review 3: the exact text of the .progress-empty-text subtree (its text nodes joined by a space)."""
+    out, inside = [], None
+    for line in dom.splitlines():
+        indent = len(line) - len(line.lstrip())
+        if inside is not None:
+            if indent <= inside:
+                break
+            if line.strip().startswith('"'):
+                out.append(line.strip()[1:-1])
+        elif 'class="progress-empty-text"' in line:
+            inside = indent
+    return ' '.join(out)
+
+
 def class_holds(cls, head_dom, main_dom):
     """Review 2: the mechanical test behind a registered case's class (a case whose class fails is unregistered)."""
-    if cls == 'review2-axis-ticks-kept':  # main left compact (header row) and lost ticks; head kept the compact axis
-        ticks = lambda d: sum(1 for line in d.splitlines() if TICK.match(line))  # noqa: E731
-        return 'pbc-phead' in main_dom and 'pbc-phead' not in head_dom and ticks(head_dom) - ticks(main_dom) == 4
-    if cls == 'review2-missing-role-text':  # only the setup message text differs
-        return head_dom != main_dom and empty_text_removed(head_dom) == empty_text_removed(main_dom)
+    if cls == 'review2-missing-role-text':  # only the setup message text differs, and it names exactly one field
+        return (head_dom != main_dom and empty_text_removed(head_dom) == empty_text_removed(main_dom)
+                and empty_text(head_dom) in ('Add Max Value field to display progress bars.', 'Add Current Value field to display progress bars.',
+                                             'Add Max Value', 'Add Current Value'))
     return False
 PAGES = {'quirks': '<html><head></head><body style="margin:0"></body></html>',
          'standards': '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"></body></html>'}
@@ -88,7 +105,9 @@ def main():
     out = Path(args.out)
     head = render.OUT_ROOT / 'bundle' / 'visual.js'
     bundles = {'head': (head, True), 'main': (build_ref('main'), True), 'dist': (build_ref('dist'), True),
-               'head-nounit': (head, False), 'main-nounit': (build_ref('main-nounit'), False)}
+               'head-nounit': (head, False), 'main-nounit': (build_ref('main-nounit'), False),
+               # review 3 grouping-follows-pattern: the head with the formatter before the owner's decision
+               'head-groupold': (build_ref(GROUP_OLD), True)}
     reg_doc = json.loads((HERE / 'registered_deltas.json').read_text())
     registered, registered_classes = reg_doc['cases'], reg_doc['classes']
     fixtures = render.load_fixtures()
@@ -106,7 +125,9 @@ def main():
         browser.close()
     for mode in PAGES:
         verdicts = {}
-        for a, b in (('dist', 'main'), ('head', 'main'), ('head-nounit', 'main-nounit')):
+        # the registry is checked on the counter-reference (head minus the separator change); head and head-nounit
+        # are compared raw for the item 6 verdict, and head vs the counter-reference is the grouping class below
+        for a, b in (('dist', 'main'), ('head-groupold', 'main'), ('head-nounit', 'main-nounit'), ('head', 'main')):
             same, diff, findings = 0, [], []
             for name, *_ in cases:
                 ra, rb = results[(mode, a)][name], results[(mode, b)][name]
@@ -118,6 +139,13 @@ def main():
                 else:
                     what = '+'.join(k for k, key in (('dom', 'domSha256'), ('png', 'pngSha256')) if ra.get(key) != rb.get(key))
                     diff.append((name, what))
+            if a in ('head-nounit', 'head'):
+                verdicts[a] = (same, sorted(diff))
+                for f in findings[:5]:
+                    print('  FINDING', f)
+                if findings:
+                    status = 1
+                continue
             allowed = {} if a == 'dist' else registered
             # a case registered under a review 2 class must also pass that class's test, read from the saved DOMs
             failed_class = [n for n, w in diff if n in allowed and allowed[n].get('class')
@@ -144,7 +172,39 @@ def main():
             print(f'PARITY {mode} item6: head-nounit vs main-nounit verdict DIFFERS from head vs main')
             status = 1
         else:
-            print(f'PARITY {mode} item6: head-nounit vs main-nounit verdict == head vs main ({verdicts["head"][0]} identical, same {len(verdicts["head"][1])} registered cases)')
+            print(f'PARITY {mode} item6: head-nounit vs main-nounit verdict == head vs main ({verdicts["head"][0]} identical, same {len(verdicts["head"][1])} differing cases)')
+        # class grouping-follows-pattern: head vs main differs only where head-groupold vs main was registered above,
+        # or where the separator change alone (head vs head-groupold) explains it
+        groupold_diff = dict(verdicts['head-groupold'][1])
+        kinds, fit_cases = {}, []
+        unexplained = []
+        for name, what in verdicts['head'][1]:
+            ra, rg = results[(mode, 'head')][name], results[(mode, 'head-groupold')][name]
+            moved = ra.get('domSha256') != rg.get('domSha256') or ra.get('pngSha256') != rg.get('pngSha256')
+            v = None
+            if moved:
+                hd = (out / mode / 'head' / 'dom' / f'{name}.txt').read_text()
+                gd = (out / mode / 'head-groupold' / 'dom' / f'{name}.txt').read_text()
+                v = grouping.verdict(hd, gd) if hd != gd else 'png-only'
+                kinds[v] = kinds.get(v, 0) + 1
+                if v == 'fit':
+                    fit_cases.append(f'{name}: {grouping.first_difference(hd, gd)}')
+            by_group = (not moved) or v in ('text', 'layout', 'fit')
+            by_registry = name not in groupold_diff or name in registered  # registered cases passed their class above
+            if not (by_group and by_registry):
+                unexplained.append((name, what, v))
+        nodes = sum(1 for name, _ in verdicts['head'][1] for x, y in zip(
+            (out / mode / 'head' / 'dom' / f'{name}.txt').read_text().splitlines(),
+            (out / mode / 'head-groupold' / 'dom' / f'{name}.txt').read_text().splitlines()) if x != y and grouping.strip_sep(x) == grouping.strip_sep(y))
+        print(f'PARITY {mode} grouping-follows-pattern: head vs head-groupold differs in {sum(kinds.values())} renders '
+              f'{json.dumps(kinds)}; {nodes} serialised lines differ only by separators; renders where the narrower text changed what is drawn: {len(fit_cases)}; '
+              f'head vs main unexplained {len(unexplained)}')
+        for f in fit_cases[:10]:
+            print('  FIT', f)
+        for u in unexplained:
+            print('  UNEXPLAINED', u)
+        if unexplained:
+            status = 1
         # the registered item 6 class: head with no unit saved vs main (which appended " kg")
         item6 = [name for name, *_ in cases if results[(mode, 'head-nounit')][name].get('domSha256') != results[(mode, 'main')][name].get('domSha256')
                  or results[(mode, 'head-nounit')][name].get('pngSha256') != results[(mode, 'main')][name].get('pngSha256')]
