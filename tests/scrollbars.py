@@ -109,7 +109,7 @@ def themed_configs():
         'led-hc-grid': (hc_led_rows(), render.deep_merge(led, {'barSettings': {'layout': 'grid'}}), {}, ('hc',), (0, 8, 16, 32), None),
         'state-nodataview': ([], {}, {'noDataView': True}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
         'state-norows': ([], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
-        'state-nomax': ([{'category': 'r0', 'current': 80}, {'category': 'r1', 'current': 15}], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing'),
+        'state-nomax': ([{'category': 'r0', 'current': 80}, {'category': 'r1', 'current': 15}], {}, {}, tuple(render.THEMES), STATE_PADDINGS, 'missing-max'),
         'state-invalid': ([{'category': 'Depot 01', 'current': 'n/a', 'max': 0}, {'category': 'Depot 02', 'current': 40, 'max': -5}], {}, {},
                           tuple(render.THEMES), STATE_PADDINGS, 'invalid'),
     }
@@ -119,7 +119,9 @@ def messages():
     t = render.strings()
     pair = f"{t['Visual_Field_CurrentValue']} {t['Visual_EmptyState_And']} {t['Visual_Field_MaxValue']}"
     return {'missing': f"{t['Visual_EmptyState_Prefix']}{pair} {t['Visual_EmptyState_Suffix']}",
-            'invalid': f"{pair} {t.get('Visual_NoValid_Suffix', '')}"}
+            'invalid': f"{pair} {t.get('Visual_NoValid_Suffix', '')}",
+            # review 2 finding 4: Current Value bound, Max Value not: the message names only the missing field
+            'missing-max': f"{t['Visual_EmptyState_Prefix']}{t['Visual_Field_MaxValue']} {t['Visual_EmptyState_SuffixOne']}"}
 
 
 CHECK_JS = r"""(args) => {
@@ -281,7 +283,7 @@ CHECK_JS = r"""(args) => {
     const shown = visible ? text.textContent : '';
     const name = empty.getAttribute('aria-label') || '';
     if (args.state === 'invalid' && /\bAdd\b/.test([shown, text && text.title, name].join(' '))) problems.push('S6 bound fields with no valid row still read "Add ..."');
-    if (args.state === 'missing' && shown === args.messages.invalid) problems.push('S6 unbound fields read as "no valid values"');
+    if (args.state.startsWith('missing') && shown === args.messages.invalid) problems.push('S6 unbound fields read as "no valid values"');
     if (shown && shown !== full && text.title !== full) problems.push(`S6 shortened message "${shown.slice(0, 24)}" lost its tooltip`);
     if (visible && text.scrollWidth > text.clientWidth + 0.5 && (getComputedStyle(text).textOverflow !== 'ellipsis' || text.title !== full))
       problems.push('S6 message cut without an ellipsis and tooltip');
