@@ -139,9 +139,10 @@ mutate r3-f8-no-hold $V '|| (layout === "list" && axisTickCount(rowWidth - 118 -
 mutate r3-f8-always-compact $V '|| (layout === "list" && axisTickCount(rowWidth - 118 - this.valuesWidth) < axisTickCount(rowWidth));' '|| layout === "list";' 'DIFFERS list__light__wide' python3 "$HERE/legacy_parity.py"
 # finding 7: the registered corrections go stale when the fix is undone (and nothing else may differ)
 mutate r3-f7-led-fit-undone $V '        this.fitLedStrips();' '        void this.ledStrips;' '[1-9][0-9]* stale|[1-9][0-9]* fit no class' python3 "$HERE/legacy_matrix.py"
-mutate r3-f7-panel-fit-undone $V '            if (fits()) break;
-            step();' '            if (fits() || !fits()) break;
-            step();' 'stale [1-9]|unregistered [1-9]' python3 "$HERE/nonchart_parity.py"
+# (the whole fit undone: breaking only the step loop still scales the panel into the card, which IS the fit)
+mutate r3-f7-panel-fit-undone $V '        if (fits()) return;
+        empty.setAttribute("role", "note");' '        if (fits() || !fits()) return;
+        empty.setAttribute("role", "note");' 'stale [1-9]|unregistered [1-9]' python3 "$HERE/nonchart_parity.py"
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
