@@ -13,7 +13,9 @@
       "NaN" must be flagged by the text check (proves the check reads the surfaces).
 
   python3 tests/reading_cases.py [--bundle PATH] [--only F1|F2]
-Prints the bundle path and sha256, "READING F1/F2" lines; exits 1 on any miss.
+  F3  a numeric Label measure or category value prints through its column's model format (it printed String(value));
+      one that prints nothing is blank. Control: a text label and category print as before.
+Prints the bundle path and sha256, "READING F1/F2/F3" lines; exits 1 on any miss.
 """
 import argparse
 import hashlib
@@ -163,10 +165,54 @@ def f2(page, lines):
     return ok, total, planted_caught, planted_total
 
 
+# F3: (name, category value, category format, label value, label format, category text, label text or None)
+F3_ARMS = [
+    ('numeric label with #,0.0', 'A', None, 1234.5678, '#,0.0', 'A', '1,234.6'),
+    ('numeric label with 0%', 'A', None, 0.5, '0%', 'A', '50%'),
+    ('numeric label that prints nothing', 'A', None, 0, '#', 'A', None),
+    ('numeric label, no format', 'A', None, 1234.56789, None, 'A', '1234.568'),
+    ('numeric category with #,0', 1234.5, '#,0', None, None, '1,235', None),
+    ('numeric category with 0', 2024, '0', None, None, '2024', None),
+    ('control: text label and category', 'A', None, 'ok', None, 'A', 'ok'),
+]
+
+
+def f3(page, lines):
+    ok = total = 0
+    for lay in ('list', 'grid', 'led-list'):
+        bar, width = LAYOUTS[lay]
+        page.set_viewport_size({'width': width, 'height': 240})
+        for name, cat, cf, lab, lf, cat_t, lab_t in F3_ARMS:
+            row = {'category': cat, 'current': 30, 'max': 100}
+            if lab is not None:
+                row['label'] = lab
+            formats = {k: v for k, v in (('category', cf), ('label', lf)) if v is not None}
+            page.evaluate(MOUNT, cfg([row], {'barSettings': bar}, width, formats=formats or None))
+            r = (page.evaluate(READ) or [None])[0]
+            labels = page.evaluate("() => Array.from(document.querySelectorAll('.progress-label')).map(e => e.textContent)")
+            total += 1
+            want_aria = f'{cat_t}: 30 / 100, 30%' + (f', {lab_t}' if lab_t else '')
+            want_tip = [f'Category={cat_t}', 'Current=30', 'Max=100', 'Progress=30%'] + ([f'Label={lab_t}'] if lab_t else [])
+            problems = []
+            if not r or cat_t not in r['leaves']:
+                problems.append(f'category leaf {cat_t!r} not in {r and r["leaves"]}')
+            if labels != ([lab_t] if lab_t else []):
+                problems.append(f'label {labels} != {[lab_t] if lab_t else []}')
+            if r and r['aria'] != want_aria:
+                problems.append(f'aria {r["aria"]!r} != {want_aria!r}')
+            if r and r['tip'] != want_tip:
+                problems.append(f'tooltip {r["tip"]} != {want_tip}')
+            if problems:
+                lines.append(f'  MISS F3 {lay} {name}: {problems}')
+            else:
+                ok += 1
+    return ok, total
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
-    ap.add_argument('--only', choices=['F1', 'F2'])
+    ap.add_argument('--only', choices=['F1', 'F2', 'F3'])
     args = ap.parse_args()
     bundle = Path(args.bundle)
     print(f'BUNDLE {bundle} sha256 {hashlib.sha256(bundle.read_bytes()).hexdigest()}')
@@ -192,6 +238,11 @@ def main():
                 res.setdefault('F2', [0, 0, 0, 0])
                 for i, v in enumerate((a, b, c, d)):
                     res['F2'][i] += v
+            if args.only in (None, 'F3'):
+                a, b = f3(page, lines)
+                res.setdefault('F3', [0, 0])
+                res['F3'][0] += a
+                res['F3'][1] += b
             page.close()
         browser.close()
     if 'F1' in res:
@@ -201,6 +252,9 @@ def main():
         a, b, c, d = res['F2']
         print(f'READING F2: {a}/{b} non-finite cards equal the blank card and print no NaN/Infinity (3 values x 4 fields x 3 layouts x 2 pages); '
               f'planted text check caught {c}/{d}')
+    if 'F3' in res:
+        print(f'READING F3: {res["F3"][0]}/{res["F3"][1]} numeric Label / category cards print through the model format '
+              f'on the row, the accessible name and the tooltip ({len(F3_ARMS)} arms x 3 layouts x 2 pages)')
     print(f'READING page errors: {len(errors)}')
     for line in lines[:40]:
         print(line)

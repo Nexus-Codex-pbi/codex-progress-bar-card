@@ -33,21 +33,24 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
         }
         const columns = [];
         const categories = [];
+        const formats = options.formats || {};
         const catKeys = [['category', 't.category'], ['category2', 't.category2']];
         for (const [key, queryName] of catKeys) {
             if (!rows.some(r => has(r, key))) continue;
-            const source = { displayName: key === 'category' ? 'Category' : 'Category 2', queryName, roles: { category: true }, type: { text: true } };
+            // round 4 follow-up F3: formats.category gives the category column a model format (a numeric category)
+            const source = { displayName: key === 'category' ? 'Category' : 'Category 2', queryName, roles: { category: true }, type: { text: true },
+                format: key === 'category' ? formats.category : undefined };
             columns.push(source);
             categories.push({ source, values: rows.map(r => decode(r[key])), identity: rows.map((r, i) => ({ index: i })), objects: options.categoryObjects });
         }
         const values = [];
-        const formats = options.formats || {};
         for (const [role, key, kind] of MEASURES) {
             if (!rows.some(r => has(r, key))) continue;
             const source = {
                 displayName: key === 'current2' ? 'Current Value 2' : role, queryName: `t.${key}`, roles: { [role]: true },
                 type: kind === 'text' ? { text: true } : { numeric: true },
-                format: kind === 'text' ? undefined : (formats[key] !== undefined ? formats[key] : '#,0'), isMeasure: true,
+                // a text measure (Label) carries a format only when formats.label gives one (F3: a numeric Label measure)
+                format: kind === 'text' ? formats[key] : (formats[key] !== undefined ? formats[key] : '#,0'), isMeasure: true,
             };
             columns.push(source);
             values.push({ source, values: rows.map(r => decode(has(r, key) ? r[key] : null)) });

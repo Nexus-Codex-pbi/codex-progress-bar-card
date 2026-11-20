@@ -1098,13 +1098,15 @@ export class Visual implements IVisual {
                 : builder.withMeasure(currentValueCol.source.queryName)).createSelectionId();
 
             rows.push({
-                category: String(categories[i] ?? ""),
+                // F3: a numeric category prints through its column's model format, as Power BI's own visuals do
+                category: this.fieldText(categories[i], catColumn?.source.format) ?? "",
                 currentValue: current,
                 maxValue: max,
                 currentFormat: currentValueCol.source.format,
                 maxFormat: maxValueCol.source.format,
-                // F2: a non-finite Label measure (NaN or Infinity from a division) is blank, like a null one
-                label: labelValue != null && !(typeof labelValue === "number" && !Number.isFinite(labelValue)) ? String(labelValue) : null,
+                // F2: a non-finite Label measure (NaN or Infinity from a division) is blank, like a null one;
+                // F3: a numeric one prints through the measure's model format (it printed String(value))
+                label: this.fieldText(labelValue, labelCol?.source.format),
                 // NB: no `percentage` field. It used to hold
                 // clamp((current/max)*100, 0, 100) and was read by nothing —
                 // the row's percentage TEXT is derived truthfully at render
@@ -1810,6 +1812,16 @@ export class Visual implements IVisual {
 
     private mutedOn(surface: string): string {
         return mutedInk(contrastInk(surface, "#000000", "#ffffff"), surface);
+    }
+
+    /** A category or Label value as text (round 4 follow-up F2, F3): null when blank; a number prints through the
+     *  column's model format, and one that is not finite, or whose format prints nothing for it, is blank. */
+    private fieldText(value: powerbi.PrimitiveValue | undefined, format: string | undefined): string | null {
+        if (value === null || value === undefined) return null;
+        if (typeof value !== "number") return String(value);
+        if (!Number.isFinite(value)) return null;
+        const text = formatModelNumber(value, format, this.host.locale);
+        return text.trim() ? text : null;
     }
 
     /** Round 4 follow-up F1: the value pair as drawn, read and announced. An absent value side removes the whole
