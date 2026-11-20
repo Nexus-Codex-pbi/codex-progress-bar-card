@@ -34,13 +34,14 @@ import { surfaceTokens, mix, accentBarGradient, TABULAR_NUMS } from "./shared/de
 import { applyBorder } from "./shared/borderSettings";
 import { makeCornerBrackets, CardSignatureHandle } from "./shared/cardSignature";
 import { applyCardSignature } from "./shared/cardSignatureSettings";
-import { resolveCodexTheme, neonColorFor, neonShadow, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, flareHexFor } from "./shared/codexThemeSettings";
+import { resolveCodexTheme, backgroundColorIsUnset, neonColorFor, neonShadow, forcedInk, forcedChrome, isFxResolved, ResolvedCodexTheme, flareHexFor } from "./shared/codexThemeSettings";
 import { settle } from "./shared/motion";
 import { applyHighContrast, statusGlyph } from "./shared/highContrast";
 import { LicenseGate } from "./shared/licensing";
 import { formatModelNumber } from "./shared/numberFormat";
 import { Insets, PADDING_DEFAULTS, clampPadding, isDefaultPadding, yieldPadding } from "./padding";
 import { holdMarkContrast, holdChromeContrast, seenOver } from "./markContrast";
+import { withResolvedColours } from "./colourInput";
 
 /** Parsed row data for a single progress bar */
 interface BarRow {
@@ -86,11 +87,15 @@ function axisTickCount(trackWidth: number): number {
     return trackWidth < 40 ? 0 : Math.floor(SCALE / axisStep(trackWidth)) + 1;
 }
 
+/** Review 3 finding 3: only a whole token counts. The unit must stand at either end of the number and be bounded
+ *  on its inner side by a space or a digit (or be the whole text), so a saved "g" is not swallowed by a model "kg". */
 function modelPrintsUnit(formatted: string, unit: string): boolean {
     const u = unit.trim();
     if (!u || /^[\d.,\s]+$/.test(u)) return false;
     const body = formatted.trim().replace(/^[-(]+/, "").replace(/\)+$/, "").trim();
-    return body.endsWith(u) || body.startsWith(u);
+    const bound = (ch: string | undefined): boolean => ch === undefined || /[\s\d]/.test(ch);
+    return (body.endsWith(u) && bound(body[body.length - u.length - 1]))
+        || (body.startsWith(u) && bound(body[u.length]));
 }
 
 // Luminance-based theme pick now comes from the shared surfaceTone() helper
@@ -217,6 +222,8 @@ export class Visual implements IVisual {
     public update(options: VisualUpdateOptions): void {
         if (this.destroyed) return;
         this.events.renderingStarted(options);
+        // review 3 finding 4: every author colour in #rrggbb form before anything derives from it
+        options = withResolvedColours(options);
         this.lastUpdateOptions = options;
 
         if (this.licenseGate.blockedThisFrame(options.dataViews)) {
@@ -294,9 +301,13 @@ export class Visual implements IVisual {
             // own Surface Transparency instead of the user's Background
             // colour and force the token set. High contrast already collapsed
             // to Auto inside the resolver — no HC branch of our own here.
+            // Review 3 item A (shared round 2): Automatic follows a dark report page only where the Background is
+            // painted (fill on, not high contrast, transparency under 100) and no colour was saved or rule-resolved.
+            const autoBgIsUnset = !fillOff && !this.isHighContrast && bgTransparencyPct < 100
+                && backgroundColorIsUnset(options.dataViews?.[0]?.metadata?.objects);
             const resolved = resolveCodexTheme(this.formattingSettings.codexTheme, {
                 hcActive: hc.active, autoTheme, autoBgHex, autoTransparencyPct: autoPct,
-                behindHex: paletteBg,
+                behindHex: paletteBg, autoBgIsUnset,
             });
             // Fill off: a forced mode keeps only its neon flare and its mark tokens (markTheme); surfaces, inks,
             // chrome and every guard resolve exactly as Automatic against the page. On: the resolution itself.
@@ -315,7 +326,7 @@ export class Visual implements IVisual {
             this.codex = codex;
             this.markTheme = resolved.theme;
             const theme: Theme = codex.theme;
-            if (codex.mode !== "auto") {
+            if (codex.mode !== "auto" || codex.bgHex !== autoBgHex) {
                 visibleSurfaceHex = codex.surfaceHex;
                 this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
@@ -1730,12 +1741,14 @@ export class Visual implements IVisual {
         return forcedChrome(userHex, modeTokenHex, codex, isDefault);
     }
 
-    /** Review 2 finding 6: a card-level colour the author set, i.e. saved in the report AND different from the pane
-     *  default (a saved value equal to the default keeps today's guard). A whole-card rule's result arrives the same
-     *  way. */
+    /** Review 2 finding 6, review 3 item C: a card-level colour the author set, i.e. saved in the report. Power BI saves
+     *  a property only once the author picks it, so a colour picked equal to its pane default counts as set too.
+     *  A whole-card rule's result arrives the same way. (`value` and `defaultHex` are kept for the call sites' reading;
+     *  presence alone decides.) */
     private authorSet(objectName: string, propertyName: string, value: string | undefined, defaultHex: string): boolean {
+        void defaultHex;
         const saved = this.lastUpdateOptions?.dataViews?.[0]?.metadata?.objects?.[objectName]?.[propertyName];
-        return !!saved && !!value && value.toLowerCase() !== defaultHex.toLowerCase();
+        return !!saved && !!value;
     }
 
     /** Review 2 finding 5: the colour a conditional-formatting rule evaluated for THIS row (its category identity's
