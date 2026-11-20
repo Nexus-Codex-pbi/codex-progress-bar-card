@@ -15,7 +15,8 @@ by name, and each case to satisfy its class's mechanical test:
   corner-accent-small-cards (review 3, shared owner decision 2026-11-20) the card's shorter inner side is under 156 px
                            and only the corner accent differs: each bracket's arm is min(main's, max(12, floor(side / 3))),
                            the DOM with the brackets set aside equals main, the PNG equals main outside both renders'
-                           brackets, and every row reads as main. Every other class also requires the accent to be main's
+                           brackets and their glow (a dark/neon bracket's drop-shadow paints 6px outside its box;
+                           3 x the blur is set aside), and every row reads as main. Every other class also requires the accent to be main's
                            or this formula (sig_ok).
   led-strip-edge-overrun   (review 2 finding 7) main drew an LED strip past its track edge (a block more than 0.5 px
                            outside the track's inner box) and neither card scrolls; here every block sits inside its
@@ -90,6 +91,10 @@ STRIPLESS = """() => { const blocks = Array.from(document.querySelectorAll('.pro
 # review 3 corner-accent-small-cards: the DOM with the corner signature brackets set aside (restored afterwards)
 SIGLESS = """() => { const sigs = Array.from(document.querySelectorAll('.codex-card-signature')).map(e => [e, e.parentNode, e.nextSibling]);
   sigs.forEach(([e]) => e.remove()); const dom = pbcSerialize(); sigs.slice().reverse().forEach(([e, p, n]) => p.insertBefore(e, n)); return dom; }"""
+# each bracket's box plus its drop-shadow reach (dark/neon tokens glow 6px; the blur tail still moves a channel by 1 at 2 x blur, 3 x clears it)
+SIGRECTS = """() => Array.from(document.querySelectorAll('.codex-card-signature')).map(e => { const r = e.getBoundingClientRect();
+  const m = getComputedStyle(e).filter.match(/drop-shadow\\(.*?(\\d+(?:\\.\\d+)?)px\\)\\s*$/); const g = m ? 3 * parseFloat(m[1]) : 0;
+  return [Math.floor(r.left - g), Math.floor(r.top - g), Math.ceil(r.right + g), Math.ceil(r.bottom + g)]; })"""
 ACCENT_LIMIT = 156  # 52 px arm / (1/3): below this shorter inner side the shared accent scales down
 
 
@@ -141,6 +146,7 @@ def render_all(browser, bundle, implicit, mode):
         if min(size) < ACCENT_LIMIT:  # review 3: the render outside the corner accent
             out[name]['domSigless'] = hashlib.sha256(page.evaluate(SIGLESS).encode()).hexdigest()
             out[name]['pngSigless'] = page.screenshot(mask=[page.locator('.codex-card-signature')], mask_color='#ff00ff')
+            out[name]['sigRects'] = page.evaluate(SIGRECTS)
     out['__errors__'] = errors
     page.close()
     return out
@@ -205,6 +211,23 @@ def same_outside_mask(a, b):
     return all(pa == pb or pa == magenta or pb == magenta for pa, pb in zip(ia.getdata(), ib.getdata()))
 
 
+def same_outside_rects(a, b, rects):
+    """PNG a == PNG b at every pixel outside the given [left, top, right, bottom) rectangles (both renders' brackets and
+    their glow)."""
+    import io
+    from PIL import Image
+    ia, ib = Image.open(io.BytesIO(a)).convert('RGB'), Image.open(io.BytesIO(b)).convert('RGB')
+    if ia.size != ib.size:
+        return False
+    w = ia.width
+    for i, (pa, pb) in enumerate(zip(ia.getdata(), ib.getdata())):
+        if pa != pb:
+            x, y = i % w, i // w
+            if not any(l <= x < r and t <= y < bt for l, t, r, bt in rects):
+                return False
+    return True
+
+
 def same_reading(head, main, aria_suffix=''):
     """Review 3: every registered class keeps each row's exact text and accessible name (an item 3 shed axis appends its
     scale to the name), and each LED segment's lit state and colour, segment by segment."""
@@ -234,7 +257,8 @@ def fits_class(cls, name, head, main):
     shed = SHED_SUFFIX if lay in ('list', 'LED') and not head['axisShown'] and main['axisShown'] else ''
     if cls == 'corner-accent-small-cards':  # only the accent differs
         return (head['sigDom'] != main['sigDom'] and 'domSigless' in head and head['domSigless'] == main['domSigless']
-                and same_outside_mask(head['pngSigless'], main['pngSigless']) and same_reading(head, main))
+                and same_outside_rects(head['pngSigless'], main['pngSigless'], head['sigRects'] + main['sigRects'])
+                and same_reading(head, main))
     if cls == 'row-list-scroller':
         return main['cardScrolls'] and not head['cardScrolls'] and head['scroller'] and same_reading(head, main, shed)
     if cls == 'item3-one-row-min-size':
