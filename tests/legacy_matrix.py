@@ -85,11 +85,11 @@ STRIPLESS = """() => { const blocks = Array.from(document.querySelectorAll('.pro
   const saved = blocks.map(b => b.getAttribute('style')); blocks.forEach(b => b.removeAttribute('style'));
   const sigs = Array.from(document.querySelectorAll('.codex-card-signature')).map(e => [e, e.parentNode, e.nextSibling]);
   sigs.forEach(([e]) => e.remove());
-  const dom = pbcSerialize(); sigs.forEach(([e, p, n]) => p.insertBefore(e, n));
+  const dom = pbcSerialize(); sigs.slice().reverse().forEach(([e, p, n]) => p.insertBefore(e, n));
   blocks.forEach((b, i) => saved[i] === null ? null : b.setAttribute('style', saved[i])); return dom; }"""
 # review 3 corner-accent-small-cards: the DOM with the corner signature brackets set aside (restored afterwards)
 SIGLESS = """() => { const sigs = Array.from(document.querySelectorAll('.codex-card-signature')).map(e => [e, e.parentNode, e.nextSibling]);
-  sigs.forEach(([e]) => e.remove()); const dom = pbcSerialize(); sigs.forEach(([e, p, n]) => p.insertBefore(e, n)); return dom; }"""
+  sigs.forEach(([e]) => e.remove()); const dom = pbcSerialize(); sigs.slice().reverse().forEach(([e, p, n]) => p.insertBefore(e, n)); return dom; }"""
 ACCENT_LIMIT = 156  # 52 px arm / (1/3): below this shorter inner side the shared accent scales down
 
 
@@ -222,19 +222,24 @@ def sig_ok(size, head, main):
             and all(ha == min(ma, max(12, side // 3)) for (ha, side), (ma, _) in zip(head['arms'], main['arms'])))
 
 
+SHED_SUFFIX = ', scale 0 to 120% of target'
+
+
 def fits_class(cls, name, head, main):
     size, n, lay = name.removeprefix('rail/').split('/')[0], int(name.removeprefix('rail/').split('/')[2]), name.removeprefix('rail/').split('/')[3]
     if not sig_ok(size, head, main):
         return False
+    # Desktop round 2 item 3: where the head sheds the list's axis that main showed, each row's accessible name carries
+    # the scale instead; every class's exact-reading check allows exactly that suffix
+    shed = SHED_SUFFIX if lay in ('list', 'LED') and not head['axisShown'] and main['axisShown'] else ''
     if cls == 'corner-accent-small-cards':  # only the accent differs
         return (head['sigDom'] != main['sigDom'] and 'domSigless' in head and head['domSigless'] == main['domSigless']
                 and same_outside_mask(head['pngSigless'], main['pngSigless']) and same_reading(head, main))
     if cls == 'row-list-scroller':
-        return main['cardScrolls'] and not head['cardScrolls'] and head['scroller'] and same_reading(head, main)
+        return main['cardScrolls'] and not head['cardScrolls'] and head['scroller'] and same_reading(head, main, shed)
     if cls == 'item3-one-row-min-size':
-        shed = lay in ('list', 'LED') and not head['axisShown']
         return (size == '90x60' and n == 1 and main['cardScrolls'] and not head['cardScrolls'] and not head['scroller']
-                and same_reading(head, main, ', scale 0 to 120% of target' if shed else ''))
+                and same_reading(head, main, SHED_SUFFIX if lay in ('list', 'LED') and not head['axisShown'] else ''))
     if cls == 'led-strip-edge-overrun':
         return ('LED' in lay and main['ledOverrun'] > 0.5 and head['ledOverrun'] <= 0.01 and not main['cardScrolls']
                 and not head['cardScrolls'] and head['domStripless'] == main['domStripless'] and same_outside_mask(head['pngMasked'], main['pngMasked'])

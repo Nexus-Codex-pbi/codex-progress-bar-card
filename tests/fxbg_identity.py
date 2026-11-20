@@ -10,6 +10,11 @@ raw-DOM-, normalised-DOM-, PNG- and host-call-identical to the pre-roll head REF
 Host calls: after the screenshot, hover, click, Enter and right-click the first row, then right-click empty space;
 every receipt (rendering events, select / context-menu / tooltip calls, persist and licence calls) must match.
 The 70-case legacy control against main's baselines is tests/control.sh.
+Review 3 item D: a forced mode paints the card, so a legacy fixture whose DEFAULT bar / LED colour reads under 3:1
+against the painted track has that colour raised to 3:1; such a case passes only if only colour values differ, the
+card outside its rows is identical, and every row whose colours changed had its own band mark raised from under 3:1
+to >= 3:1 (theme_cases.d_only, from the screenshot's track pixel), with identical host calls; the explicit variant
+must equal this branch absent.
 
   python3 tests/fxbg_identity.py [--jobs N]     needs node tests/build.cjs first
   python3 tests/fxbg_identity.py --positive    POSITIVE CONTROL: the explicit variant also carries barHeight 13 and
@@ -34,6 +39,7 @@ sys.path.insert(0, str(HERE))
 # for every fixture that saved none, so the comparison stays DOM + PNG control (render.IMPLICIT_KG, tests/host.js)
 os.environ.setdefault('PBC_IMPLICIT_KG', '1')
 import render  # noqa: E402
+import theme_cases  # noqa: E402
 
 REPO = HERE.parent
 REF = 'e74a81b'
@@ -133,6 +139,7 @@ def _run(batch):
                      'png': hashlib.sha256(png).hexdigest(), 'calls': calls, 'errors': list(errors)}
                 if name.startswith('legacy-'):
                     r['domText'] = dom  # review 2: a classed registration is judged by its class test
+                    r['marks'] = theme_cases.read_marks(page, png)  # review 3 item D: default marks vs the painted track
             except Exception as error:  # never silent
                 r = {'exception': str(error), 'errors': list(errors)}
             finally:
@@ -186,7 +193,7 @@ def main():
             return None
         return (reg.get(name[len('legacy-'):].rsplit('__', 1)[0] + '__light__narrow') or {}).get('class')
     for v in VARIANTS:
-        same, diffs, by_class = 0, [], 0
+        same, diffs, by_class, by_d, raised = 0, [], 0, 0, 0
         for name, *_ in base:
             cls = classed(name)
             if cls and not res[(name, 'ref')]['needsFit']:
@@ -211,6 +218,23 @@ def main():
                     continue
                 a = res[(name, 'absent')]
             bad = [f for f in ('raw', 'dom', 'png', 'calls') if a[f] != b[f]]
+            if bad and name.startswith('legacy-') and not res[(name, 'ref')]['needsFit']:
+                # review 3 item D: in a forced mode the card is painted, so a DEFAULT bar / LED colour under 3:1 against
+                # the painted track is raised to 3:1 and nothing else changes (theme_cases.d_only); explicit = absent
+                if v == 'absent':
+                    ok, why = theme_cases.d_only(b['domText'], b['marks'], a['domText'], a['marks'])
+                    if ok and a['calls'] == b['calls']:
+                        same += 1
+                        by_d += 1
+                        raised += why
+                        continue
+                    bad.append(f'not item D only: {why if not ok else "host calls differ"}')
+                else:
+                    bad = [f for f in ('raw', 'dom', 'png', 'calls') if res[(name, 'absent')][f] != b[f]]
+                    if not bad:
+                        same += 1
+                        by_d += 1
+                        continue
             if bad:
                 diffs.append(f'{name} [{",".join(bad)}]')
             else:
@@ -219,7 +243,9 @@ def main():
         total += len(base)
         print(f'FXBG_IDENTITY {v}: {same}/{len(base)} identical to {sha[:7]} (raw dom + dom + png + calls; '
               f'{len(fit)} cases whose reference overflowed compared {"as the fit" if v == "absent" else "with this branch absent"}; '
-              f'{by_class} registered with a review 2 class {"passing its class test" if v == "absent" else "equal to this branch absent"})')
+              f'{by_class} registered with a review 2 class {"passing its class test" if v == "absent" else "equal to this branch absent"}; ' +
+              (f'{by_d} legacy cases differing by item D only ({raised} rows whose default band mark was raised to 3:1 on the painted track, theme_cases.d_only))' if v == 'absent'
+               else f'{by_d} legacy cases differing from the reference compared with this branch absent instead (item D))'))
         for d in diffs[:12]:
             print('  DIFFERS', d)
     moved = sum(1 for name, *_ in base if json.loads(res[(name, 'ref')]['calls'])['select'])

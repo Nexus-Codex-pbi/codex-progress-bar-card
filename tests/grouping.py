@@ -46,6 +46,25 @@ def verdict(head_dom, ref_dom, pct_grouping_pattern=False):
     return 'fit'
 
 
+# tests/normalize.js rounds every decimal literal inside attribute values (so aria-label "2,024.0" serialises as
+# "2,24": the regex reads "024.0" as a decimal). Text nodes are not touched. The proof restores the raw values of the
+# text-bearing attributes before comparing, so a separator is judged on the text the visual really wrote.
+TEXT_ATTRS_JS = """() => { const host = document.getElementById('host'); if (!host) return [];
+  const els = [host, ...host.querySelectorAll('*')]; const out = [];
+  for (const e of els) for (const n of ['aria-label', 'title']) if (e.hasAttribute(n)) out.push([n, e.getAttribute(n)]);
+  return out; }"""
+TEXT_ATTR = re.compile(r'\b(aria-label|title)="([^"]*)"')
+
+
+def with_raw_text_attrs(dom, raw):
+    """Put the raw aria-label / title values (TEXT_ATTRS_JS, document order) back into a pbcSerialize DOM."""
+    found = TEXT_ATTR.findall(dom)
+    if [n for n, _ in found] != [n for n, _ in raw]:
+        raise ValueError(f'text attributes do not line up: {len(found)} serialised, {len(raw)} raw')
+    it = iter(raw)
+    return TEXT_ATTR.sub(lambda m: f'{m.group(1)}="{next(it)[1]}"', dom)
+
+
 def first_difference(head_dom, ref_dom):
     """The first line that still differs after separators are removed and style numbers masked (for the report)."""
     a = mask_styles(strip_sep(head_dom)).splitlines()

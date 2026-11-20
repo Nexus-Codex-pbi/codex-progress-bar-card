@@ -7,9 +7,10 @@ Chromium ($PBC_CHROME).
   K01  Keep report colours, inks, list and grid: with Dark, Light or Neon forced and the toggle on, the title,
        category, percentage, actual/target and label text set to Green / Orange / Red / #008000 / #D13438 / #FFA500
        paint that colour verbatim and equal Automatic; with it off they paint verbatim too (review 2 finding 6, owner
-       rule: an author-set colour survives a forced theme); sensitivity: the same inks saved AT their pane defaults
-       with it off still go through the guard, which replaces at least one (the case can fail); untouched defaults
-       with it on are DOM-identical to it off; high contrast still wins.
+       rule: an author-set colour survives a forced theme); the same inks saved AT their pane defaults with it off are
+       kept too (review 3 item C: saved counts as set); sensitivity: untouched inks with it off go through the guard,
+       which replaces at least one (the case can fail); untouched defaults with it on are DOM-identical to it off;
+       high contrast still wins.
   K02  Keep report colours, chrome: a Track Colour that does not separate from the forced surface, and the six
        colours above, paint verbatim (solid track and quantised unlit blocks) and equal Automatic with the toggle
        on, and (review 2 finding 6, owner rule) with it off too; sensitivity: an untouched Track Colour in every
@@ -276,7 +277,7 @@ def case_k01():
     sites = ('title', 'category', 'pct', 'sub', 'label')
 
     def judge(res):
-        lines, bad, replaced, kept = [], 0, 0, 0
+        lines, bad, replaced, kept, savedkept = [], 0, 0, 0, 0
         for lay in ('list', 'grid'):
             for c in COLOURS:
                 want = rgb(c)
@@ -305,8 +306,17 @@ def case_k01():
                             bad += 1
                             lines.append(f'    {lay} {m} {c} keep off: {site} painted {wrong[:1] or "missing"}, want {want} (owner rule)')
             for m in FORCED:
+                # review 3 item C: a colour saved equal to its pane default counts as set, so keep off keeps it
                 sd = res[f'{lay}/{m}/saved-default/off']
-                replaced += sum(1 for site in sites for v in sd[site] if v not in PANE_DEFAULT_RGB)
+                moved = [v for site in sites for v in sd[site] if v not in PANE_DEFAULT_RGB]
+                if moved or not any(sd[site] for site in sites):
+                    bad += 1
+                    lines.append(f'    {lay} {m}: inks saved at their defaults, keep off: painted {moved[:1] or "nothing"}, want the saved inks kept (item C)')
+                else:
+                    savedkept += sum(len(sd[site]) for site in sites)
+                # sensitivity: untouched (absent) inks in a forced mode go through the guard and take the mode's inks
+                ab = res[f'{lay}/{m}/default/off']
+                replaced += sum(1 for site in sites for v in ab[site] if v not in PANE_DEFAULT_RGB)
             for m in FORCED:
                 if res[f'{lay}/{m}/default/keep']['dom'] != res[f'{lay}/{m}/default/off']['dom']:
                     bad += 1
@@ -318,8 +328,8 @@ def case_k01():
                 lines.append(f'    {lay} high contrast with keep on painted {nonfg[0]}, want the HC foreground')
         if replaced == 0:
             bad += 1
-            lines.append('    sensitivity: inks saved at their defaults, keep off: the guard replaced nothing, so the case cannot fail')
-        lines.insert(0, f'    kept {kept} painted inks (keep on; keep off verbatim too); inks saved at their defaults with keep off: the guard replaced {replaced}')
+            lines.append('    sensitivity: untouched inks, keep off: the guard replaced nothing, so the case cannot fail')
+        lines.insert(0, f'    kept {kept} painted inks (keep on; keep off verbatim too); inks saved at their defaults with keep off kept {savedkept} (item C); untouched inks with keep off: the guard replaced {replaced}')
         return bad == 0, lines
     return specs, judge
 

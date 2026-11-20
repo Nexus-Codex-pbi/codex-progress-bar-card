@@ -143,6 +143,18 @@ def compare(browser):
     fixtures = render.load_fixtures()
     a = models(browser, mb, fixtures)
     b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures, head=True)
+    # review 3 item A (shared Step 0 copy of codexThemeSettings.ts): the Codex Theme mode description gains ", or the
+    # report theme when none is set" (text only, the one allowed description edit); normalised here and counted
+    new_desc, old_desc = ('Automatic follows your Background colour, or the report theme when none is set; Dark and Light force the Codex look',
+                          'Automatic follows your Background colour; Dark and Light force the Codex look')
+    desc_models = 0
+    for k in b:
+        text = json.dumps(b[k]['model'])
+        if new_desc in text:
+            desc_models += 1
+            b[k]['model'] = json.loads(text.replace(new_desc, old_desc))
+    print(f'PANE codexTheme description: {desc_models}/{len(b)} models carry the review 3 item A text (normalised to main\'s); '
+          f'main carries it in {sum(1 for k in a if new_desc in json.dumps(a[k]["model"]))}')
     diffs = [k for k in a if a[k]['model'] != b[k]['model']]
     # the delta: card uids present here and not on main, with what each removed card carries
     delta = {}

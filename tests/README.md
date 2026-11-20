@@ -211,3 +211,16 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
 - `axis_ticks.py`: the review 2 tick hold is withdrawn (it cost header, gridlines and rows); `--compare main` must be
   identical; without it, sizes where a wider card shows fewer ticks are printed as an OPEN owner question.
 - `desktop1_mutations.sh` r4-* mutants (`MUT_ONLY='^r4-'`); r3-f8-* retired with the code they mutated.
+- `format_oracle.cjs` reads the oracle and `classify()` from git at home commit eaaa4f22 (the commit this visual's
+  numberFormat was copied from), never the live home tree: home commit fa1de0ba deleted
+  `numberFormat.placement.cjs` and moved the formatter on.
+- `grouping_cases.py`: the legacy fixtures format with the harness default `#,0`, which groups before and after, so
+  the grouping class touches none of them; this matrix (no format, `0`, `0.0`, `#,0`, `$#,0`, `#,0.0%` x list/grid/LED
+  x 300x200/360x520/1024x560) counts the renders it does touch against the counter-reference, by verdict, and prints a
+  300x200 card's row text before and after. `normalize.js` rounds decimals inside attribute values, so an aria-label
+  "2,024.0" serialises as "2,24"; the matrix puts the raw `aria-label` / `title` values back
+  (`grouping.with_raw_text_attrs`) before the verdict, or a `0.0` render reads as 'fit' instead of 'text'.
+- Item D in the forced themes: `fxbg_identity.py` and `fx_rows.py` D accept a render that differs from its reference
+  only through `theme_cases.d_only` (only colour values differ, the card outside its rows is identical, and each row
+  whose colours changed had its default band mark raised from under 3:1 to >= 3:1 against the track pixel); class `review3-default-marks-3-to-1`. `fxbg_cases.py`
+  K01: inks saved at their defaults are kept with Keep off (item C); the sensitivity arm is the untouched inks.

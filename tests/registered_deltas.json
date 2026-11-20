@@ -685,8 +685,8 @@
    "test": "tests/fx_rows.py R (each of the 9 per-row pickers, neighbouring rows different, Automatic/Dark/Light x Keep report colours off/on x both pages) and D (every colour at default: identical to 97fe576)"
   },
   "review2-author-colour-survives-forced-theme": {
-   "reason": "Review 2 finding 6 (owner rule): a colour the report author set (a fixed colour different from the default, or any conditional formatting result) is kept when Codex Theme is forced to Dark or Light, with Keep report colours on or off; the theme supplies only the colours left at default. A Background Colour the author set is painted in a forced theme. With every colour at default the forced themes draw exactly as before.",
-   "test": "tests/fx_rows.py A (title, track, category, values pair and percentage, subtitle, background at a saturated and a pale colour, Dark/Light x Keep off/on x both pages) and D (all-default control vs 97fe576, DOM + PNG)"
+   "reason": "Review 2 finding 6 (owner rule), widened by review 3 item C: a colour the report author set (any saved fixed colour, including one saved equal to its default, or any conditional formatting result) is kept when Codex Theme is forced to Dark or Light, with Keep report colours on or off; the theme supplies only the colours never set. A Background Colour the author set is painted in a forced theme. With every colour never set the forced themes draw as before, apart from class review3-default-marks-3-to-1.",
+   "test": "tests/fx_rows.py A (title, track, category, values pair and percentage, subtitle, background at a saturated and a pale colour, Dark/Light x Keep off/on x both pages) and D (all-default control vs 97fe576, DOM + PNG, or item D only by theme_cases.d_only); tests/fxbg_cases.py K01 (inks saved at their defaults are kept with Keep off); tests/theme_cases.py C (each colour saved at its default vs absent)"
   },
   "led-strip-edge-overrun": {
    "reason": "Review 2 finding 7: in a narrow LED (quantised) bar, the last block could be drawn past the end of its track (by up to 13 px on a 64 px track). Every block now sits inside its track. Nothing outside the bars changes.",
@@ -724,6 +724,24 @@
     "quirks/state-invalid/90x60/padabsent/title-on",
     "quirks/state-invalid/90x60/padabsent/title-on/dark",
     "quirks/state-invalid/90x60/padabsent/title-on/hc",
+    "quirks/state-nocurrent/120x80/padabsent/title-off",
+    "quirks/state-nocurrent/120x80/padabsent/title-off/dark",
+    "quirks/state-nocurrent/120x80/padabsent/title-off/hc",
+    "quirks/state-nocurrent/120x80/padabsent/title-on",
+    "quirks/state-nocurrent/120x80/padabsent/title-on/dark",
+    "quirks/state-nocurrent/120x80/padabsent/title-on/hc",
+    "quirks/state-nocurrent/20x20/padabsent/title-off",
+    "quirks/state-nocurrent/20x20/padabsent/title-off/dark",
+    "quirks/state-nocurrent/20x20/padabsent/title-off/hc",
+    "quirks/state-nocurrent/20x20/padabsent/title-on",
+    "quirks/state-nocurrent/20x20/padabsent/title-on/dark",
+    "quirks/state-nocurrent/20x20/padabsent/title-on/hc",
+    "quirks/state-nocurrent/90x60/padabsent/title-off",
+    "quirks/state-nocurrent/90x60/padabsent/title-off/dark",
+    "quirks/state-nocurrent/90x60/padabsent/title-off/hc",
+    "quirks/state-nocurrent/90x60/padabsent/title-on",
+    "quirks/state-nocurrent/90x60/padabsent/title-on/dark",
+    "quirks/state-nocurrent/90x60/padabsent/title-on/hc",
     "quirks/state-nodataview/120x80/padabsent/title-off",
     "quirks/state-nodataview/120x80/padabsent/title-off/dark",
     "quirks/state-nodataview/120x80/padabsent/title-off/hc",
@@ -796,6 +814,24 @@
     "standards/state-invalid/90x60/padabsent/title-on",
     "standards/state-invalid/90x60/padabsent/title-on/dark",
     "standards/state-invalid/90x60/padabsent/title-on/hc",
+    "standards/state-nocurrent/120x80/padabsent/title-off",
+    "standards/state-nocurrent/120x80/padabsent/title-off/dark",
+    "standards/state-nocurrent/120x80/padabsent/title-off/hc",
+    "standards/state-nocurrent/120x80/padabsent/title-on",
+    "standards/state-nocurrent/120x80/padabsent/title-on/dark",
+    "standards/state-nocurrent/120x80/padabsent/title-on/hc",
+    "standards/state-nocurrent/20x20/padabsent/title-off",
+    "standards/state-nocurrent/20x20/padabsent/title-off/dark",
+    "standards/state-nocurrent/20x20/padabsent/title-off/hc",
+    "standards/state-nocurrent/20x20/padabsent/title-on",
+    "standards/state-nocurrent/20x20/padabsent/title-on/dark",
+    "standards/state-nocurrent/20x20/padabsent/title-on/hc",
+    "standards/state-nocurrent/90x60/padabsent/title-off",
+    "standards/state-nocurrent/90x60/padabsent/title-off/dark",
+    "standards/state-nocurrent/90x60/padabsent/title-off/hc",
+    "standards/state-nocurrent/90x60/padabsent/title-on",
+    "standards/state-nocurrent/90x60/padabsent/title-on/dark",
+    "standards/state-nocurrent/90x60/padabsent/title-on/hc",
     "standards/state-nodataview/120x80/padabsent/title-off",
     "standards/state-nodataview/120x80/padabsent/title-off/dark",
     "standards/state-nodataview/120x80/padabsent/title-off/hc",
@@ -854,12 +890,20 @@
   },
   "grouping-follows-pattern": {
    "reason": "Owner decision 2026-11-20 ('no comma by default'), matching Power BI's own visuals: a number shows a thousands separator only when its format asks for one (for example #,0); a value with format 0, or with no format string, that read 2,024 now reads 2024, on the row, in the tooltip and in the accessible name. A #,0.0% format now groups (it did not before). Layout moves only where the narrower or wider text resizes the value column.",
-   "test": "tests/legacy_parity.py and tests/grouping.py: head vs a counter-reference (the head built with numberFormat.ts as at f6f61d4) differs only by digit-group commas (text), plus style numbers (layout), each such render counted, and renders where the text changed what is drawn counted and named (fit); every other difference from main is the counter-reference's own registered verdict. tests/format_parity.py O/E: the recorded Microsoft reference."
+   "test": "tests/legacy_parity.py and tests/grouping.py: head vs a counter-reference (the head built with numberFormat.ts as at f6f61d4) differs only by digit-group commas (text), plus style numbers (layout), each such render counted, and renders where the text changed what is drawn counted and named (fit); every other difference from main is the counter-reference's own registered verdict. tests/grouping_cases.py: formats none/0/0.0 (separators go), #,0 and $#,0 (identical) and #,0.0% (separators come) x list/grid/LED x 300x200/360x520/1024x560, the same verdict per render with raw aria-label/title text (tests/normalize.js rounds decimals inside attributes); the legacy fixtures all use the host default #,0, so they exercise none of it. tests/format_parity.py O/E: the recorded Microsoft reference."
   },
   "corner-accent-small-cards": {
    "reason": "Owner decision 2026-11-20 (shared change): on a small card the corner accent scales down so it no longer crowds or overflows the card. Its arm is the set size, or a third of the card's shorter side when that is under 156 px (never under 12 px, never larger than the set size). Cards 156 px or more on their shorter side are unchanged.",
    "test": "tests/legacy_matrix.py fits_class + sig_ok: the shorter inner side is under 156 px, each bracket's arm is min(main's arm, max(12, floor(side / 3))), the DOM with the brackets set aside equals main's, the PNG equals main's outside both renders' brackets, and every row's text, accessible name and LED segments equal main's; theme_cases.py B: 300x200 DOM-identical to e9c9023, brackets inside the card with no scrollbar at three sizes under 156 px",
    "cases": []
+  },
+  "review3-default-marks-3-to-1": {
+   "reason": "Review 3 item D: where the card is painted (a Background below 100% transparency, or Codex Theme forced to Dark, Light or Neon), a bar or LED colour left at its default that would read under 3:1 against the track as painted is deepened or lightened just enough to read 3:1. A colour the author set is never changed, and a report with no Background painted draws as before. In the legacy fixtures the lowest default mark went from 2.74:1 to 3.14:1 under forced Dark or Neon, and from 2.09:1 to 3.06:1 under forced Light.",
+   "test": "tests/theme_cases.py D (page greys 0..255 x transparency 0/30/70/100 x continuous/LED, from pixels), A and C (arms that differ from e9c9023 only by item D); tests/fxbg_identity.py and tests/fx_rows.py D via theme_cases.d_only: only colour values differ, the card outside its rows is identical, and every row whose colours changed had its default band mark raised from under 3:1 to >= 3:1 against the track pixel (colours derived from it in that row move with it), with identical host calls"
+  },
+  "review3-automatic-follows-dark-page": {
+   "reason": "Review 3 item A: with Codex Theme on Automatic, a painted Background and no Background colour set, the card now follows a dark report page (Codex dark surface at the saved transparency, light text) instead of painting a white card on it. A Background colour the author set, a light page, a forced theme, Show Background off, 100% transparency and high contrast draw as before. The Codex Theme mode description now says so.",
+   "test": "tests/theme_cases.py A (the changing arm reads text >= 4.5:1 and marks >= 3:1 from pixels; nine other arms DOM-identical to e9c9023 or item D only)"
   }
  }
 }

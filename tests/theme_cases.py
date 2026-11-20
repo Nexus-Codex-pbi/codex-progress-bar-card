@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import io
 import itertools
+import math
 import re
 import sys
 from pathlib import Path
@@ -127,6 +128,101 @@ def same_or_d(h, r):
     if colours_masked(h['dom']) == colours_masked(r['dom']) and min(mr) < 3.0 and min(mh) >= 3.0:
         return 'd'
     return None
+
+
+MARKS_JS = r"""() => { const c = document.querySelector('.progress-bar-card-container'); if (!c) return null;
+  const rows = Array.from(c.querySelectorAll('.progress-row'));
+  const COL = /rgba?\([^)]*\)/g;
+  const primary = r => { const f = r.querySelector('.progress-fill');
+    if (f) { const m = getComputedStyle(f).backgroundImage.match(COL); return m && m.length > 1 ? m[1] : null; }
+    const s = r.querySelector('.progress-track span'); return s ? getComputedStyle(s).backgroundColor : null; };
+  const outside = c.cloneNode(true); outside.querySelectorAll('.progress-row').forEach(r => r.replaceWith(document.createComment('row')));
+  const t0 = rows.length && rows[0].querySelector('.progress-track'); let tb = t0 && t0.getBoundingClientRect();
+  // LED: the track paints nothing between blocks, so the painted track is an unlit block (the last block of a row
+  // whose last block differs from its first), sampled at its centre
+  for (const r of rows) { const sp = Array.from(r.querySelectorAll('.progress-track span'));
+    if (sp.length > 1 && getComputedStyle(sp[sp.length - 1]).backgroundColor !== getComputedStyle(sp[0]).backgroundColor) {
+      const b = sp[sp.length - 1].getBoundingClientRect(); tb = { right: b.left + b.width / 2 + 3, width: 0, top: b.top, height: b.height }; break; } }
+  // the band mark, then each further distinct LED block colour in order (the over-target block; an unlit block is the
+  // track colour and never changes)
+  const marks = r => { const blocks = Array.from(r.querySelectorAll('.progress-track span')).map(s => getComputedStyle(s).backgroundColor);
+    return [primary(r), ...new Set(blocks.slice(1))].filter(Boolean); };
+  const texts = r => Array.from(r.querySelectorAll('*')).filter(e => Array.from(e.childNodes).some(n => n.nodeType === 3 && n.textContent.trim()))
+    .map(e => getComputedStyle(e).color);
+  return { rows: rows.map(r => ({ primary: primary(r), marks: marks(r), texts: texts(r), tokens: r.outerHTML.match(COL) || [] })), outside: outside.outerHTML,
+           trackPt: tb ? { x: Math.round(tb.right - Math.max(3, tb.width * 0.03)), y: Math.round(tb.top + tb.height / 2) } : null }; }"""
+
+
+def read_marks(page, png):
+    """Per row: its band mark (the fill's band stop, or the first LED block) and every colour in its subtree; the card
+    outside the rows; and the painted track pixel (row 0's track end, from the screenshot)."""
+    m = page.evaluate(MARKS_JS)
+    if not m or not m['trackPt']:
+        return {'rows': None, 'outside': None, 'trackPx': None}
+    img = Image.open(io.BytesIO(png)).convert('RGB')
+    p = m['trackPt']
+    return {'rows': m['rows'], 'outside': m['outside'],
+            'trackPx': img.getpixel((min(max(p['x'], 0), img.width - 1), min(max(p['y'], 0), img.height - 1)))}
+
+
+def _mix(a, b, t):
+    """src/shared/designTokens.ts mix(): channel-linear, Math.round (half up)."""
+    return tuple(max(0, min(255, math.floor(x + (y - x) * t + 0.5))) for x, y in zip(a, b))
+
+
+def band_ink(ref_text, head_text, mark_pairs):
+    """A band-coloured text (visual.ts inkOn: the band mark mixed toward black or white in tenths until it reads
+    4.5:1) moved with its mark: for some moved mark (ref -> head) the reference text is mix(ref mark, ink, k/10) and
+    the head text is mix(head mark, ink, k'/10) for the same ink."""
+    for rm, hm in mark_pairs:
+        for ink in ((0, 0, 0), (255, 255, 255)):
+            if any(_mix(rm, ink, k / 10) == ref_text for k in range(11)) and \
+               any(_mix(hm, ink, k / 10) == head_text for k in range(11)):
+                return True
+    return False
+
+
+def d_only(h_dom, h_marks, r_dom, r_marks):
+    """Item D and nothing else: the DOMs differ only in colour values; the card outside its rows is identical; and in
+    every row whose colours changed, at least one of the row's DEFAULT marks (the fill's band stop, or each lit LED
+    block colour, the over-target block included) went from under 3:1 to >= 3:1 against the painted track (track pixel
+    from the screenshot, the same in both), no changed mark ends under 3:1, and a text colour changes only where it is
+    band-coloured. Colours derived from a mark in the same row (gradient stops, glow) move with it. Returns
+    (True, rows raised) or (False, reason)."""
+    if colours_masked(h_dom) != colours_masked(r_dom):
+        return False, 'something other than a colour differs'
+    hr, rr = h_marks.get('rows'), r_marks.get('rows')
+    if not hr or not rr or len(hr) != len(rr):
+        return False, 'rows differ or unreadable'
+    if h_marks['outside'] != r_marks['outside']:
+        return False, 'the card outside its rows differs'
+    if h_marks['trackPx'] != r_marks['trackPx']:
+        return False, f"track pixel differs {r_marks['trackPx']} -> {h_marks['trackPx']}"
+    raised = 0
+    for i, (h, r) in enumerate(zip(hr, rr)):
+        if h['tokens'] == r['tokens']:
+            continue
+        if len(h['marks']) != len(r['marks']) or not r['marks']:
+            return False, f'row {i}: colours changed and its marks differ in number'
+        moved, up = set(), False
+        for a, b in zip(r['marks'], h['marks']):
+            if a == b:
+                continue
+            ra, rb = ratio(parse_rgb(a)[0], r_marks['trackPx']), ratio(parse_rgb(b)[0], h_marks['trackPx'])
+            if rb < 3.0:
+                return False, f'row {i}: mark {a} ({ra:.2f}:1) -> {b} ({rb:.2f}:1) ends under 3:1'
+            up = up or ra < 3.0
+            moved.add(parse_rgb(a)[0])
+        if not up:
+            return False, f"row {i}: colours changed but none of its default marks {r['marks']} went from under 3:1 to >= 3:1"
+        pairs = [(parse_rgb(a)[0], parse_rgb(b)[0]) for a, b in zip(r['marks'], h['marks']) if a != b]
+        for a, b in zip(r['texts'], h['texts']):
+            if a != b and not band_ink(parse_rgb(a)[0], parse_rgb(b)[0], pairs):
+                return False, f'row {i}: text colour {a} -> {b} changed and is not band-coloured'
+        raised += 1
+    if not raised:
+        return False, 'colours differ but no row changed'
+    return True, raised
 
 
 def config(rows, objects, page_hex='#ffffff', hc=False, w=640, h=360):

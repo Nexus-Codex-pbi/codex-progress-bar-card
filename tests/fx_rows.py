@@ -10,7 +10,10 @@
      background) at a saturated blue #1746df and a pale #efeeee: painted exactly as set in Dark and Light, Keep off
      and on, both pages (the owner's rule: an author-set colour survives a forced theme).
   D  the control: with every colour at default, Automatic/Dark/Light x Keep off/on x list/grid/LED x light/dark page
-     x quirks/standards render DOM + PNG identical to 97fe576 (the head before this round), built from git.
+     x quirks/standards render DOM + PNG identical to 97fe576 (the head before this round), built from git, or (review 3
+     item D: a forced mode paints the card) differ only in rows whose DEFAULT band mark was raised from under 3:1 to
+     >= 3:1 against the painted track, the card outside the rows identical (theme_cases.d_only, track pixel from the
+     screenshot).
 
   python3 tests/fx_rows.py [--only R|A|D]
 Prints the bundle path and sha256 it loads, "FXROWS <part>: P/N pass" and exits 1 on any failure.
@@ -27,6 +30,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render  # noqa: E402
 import scrollbars  # noqa: E402
+import theme_cases  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PAGES = {'quirks': '<html><head></head><body style="margin:0"></body></html>',
@@ -164,7 +168,7 @@ def part_d(browser, bundle):
     rows = [{'category': f'Depot {i + 1:02}', 'current': (i * 23 + 47) % 141, 'max': 100,
              'label': ('Evening service' if i % 3 == 1 else '')} for i in range(6)]
     layouts = {'list': {}, 'grid': {'barSettings': {'layout': 'grid'}}, 'LED': {'barSettings': {'quantisedMode': True}}}
-    ok = total = 0
+    ok = total = by_d = raised = 0
     lines = []
     for pmode in PAGES:
         shots = {}
@@ -174,18 +178,28 @@ def part_d(browser, bundle):
                 objects = render.deep_merge(lobj, theme_obj(mode, keep))
                 objects['titleSettings'] = {'showTitle': True, 'titleText': 'Depot load'}
                 page.evaluate(MOUNT, dict(width=600, height=400, rows=rows, objects=objects, strings=render.strings(), **render.THEMES[theme]))
-                shots[(which, mode, keep, lay, theme)] = (hashlib.sha256(page.evaluate('pbcSerialize()').encode()).hexdigest(),
-                                                          hashlib.sha256(page.screenshot()).hexdigest())
+                dom, png = page.evaluate('pbcSerialize()'), page.screenshot()
+                shots[(which, mode, keep, lay, theme)] = (hashlib.sha256(dom.encode()).hexdigest(), hashlib.sha256(png).hexdigest(),
+                                                          dom, theme_cases.read_marks(page, png))
             if errors:
                 lines.append(f'  PAGE ERRORS {which} {pmode}: {errors[:3]}')
                 total += 1
             page.close()
         for key in [k for k in shots if k[0] == 'head']:
             total += 1
-            if shots[key] == shots[('ref',) + key[1:]]:
+            h, r = shots[key], shots[('ref',) + key[1:]]
+            if h[:2] == r[:2]:
                 ok += 1
+                continue
+            # review 3 item D: a forced mode paints the card; a DEFAULT mark under 3:1 on the painted track is raised
+            good, why = theme_cases.d_only(h[2], h[3], r[2], r[3])
+            if good:
+                ok += 1
+                by_d += 1
+                raised += why
             else:
-                lines.append(f'  DIFFERS D {pmode}/{key[1:]}')
+                lines.append(f'  DIFFERS D {pmode}/{key[1:]}: {why}')
+    lines.insert(0, f'  {by_d} renders differ from {REF} by item D only ({raised} rows whose default band mark was raised to 3:1 on the painted track, theme_cases.d_only)')
     return ok, total, lines
 
 
