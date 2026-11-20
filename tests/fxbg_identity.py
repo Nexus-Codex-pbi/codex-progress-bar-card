@@ -131,6 +131,8 @@ def _run(batch):
                 calls = page.evaluate(INTERACT)
                 r = {'needsFit': needs_fit, 'raw': hashlib.sha256(raw.encode()).hexdigest(), 'dom': hashlib.sha256(dom.encode()).hexdigest(),
                      'png': hashlib.sha256(png).hexdigest(), 'calls': calls, 'errors': list(errors)}
+                if name.startswith('legacy-'):
+                    r['domText'] = dom  # review 2: a classed registration is judged by its class test
             except Exception as error:  # never silent
                 r = {'exception': str(error), 'errors': list(errors)}
             finally:
@@ -174,9 +176,32 @@ def main():
         sys.exit(2)
     total_same, total = 0, 0
     fit = [name for name, *_ in base if res[(name, 'ref')]['needsFit']]
+    # review 2: a legacy fixture whose light/narrow case is registered with a class (tests/registered_deltas.json)
+    # differs from the reference by that class in the forced modes too; absent must pass the class test
+    # (legacy_parity.class_holds), explicit must equal absent
+    from legacy_parity import class_holds
+    reg = json.loads((Path(__file__).resolve().parent / 'registered_deltas.json').read_text())['cases']
+    def classed(name):
+        if not name.startswith('legacy-'):
+            return None
+        return (reg.get(name[len('legacy-'):].rsplit('__', 1)[0] + '__light__narrow') or {}).get('class')
     for v in VARIANTS:
-        same, diffs = 0, []
+        same, diffs, by_class = 0, [], 0
         for name, *_ in base:
+            cls = classed(name)
+            if cls and not res[(name, 'ref')]['needsFit']:
+                a, b = res[(name, 'ref')], res[(name, v)]
+                if v == 'absent':
+                    ok = a['dom'] == b['dom'] and a['png'] == b['png'] or class_holds(cls, b['domText'], a['domText'])
+                    bad = [] if ok else [f'class {cls} test fails']
+                else:
+                    bad = [f for f in ('raw', 'dom', 'png', 'calls') if res[(name, 'absent')][f] != b[f]]
+                if bad:
+                    diffs.append(f'{name} [{",".join(bad)}]')
+                else:
+                    same += 1
+                    by_class += 1
+                continue
             # Desktop round 1: where the reference's content did not fit, this branch draws the fit (registered
             # scroller / scale / title); there the explicit variant must equal this branch's absent render instead
             a, b = res[(name, 'ref')], res[(name, v)]
@@ -193,7 +218,8 @@ def main():
         total_same += same
         total += len(base)
         print(f'FXBG_IDENTITY {v}: {same}/{len(base)} identical to {sha[:7]} (raw dom + dom + png + calls; '
-              f'{len(fit)} cases whose reference overflowed compared {"as the fit" if v == "absent" else "with this branch absent"})')
+              f'{len(fit)} cases whose reference overflowed compared {"as the fit" if v == "absent" else "with this branch absent"}; '
+              f'{by_class} registered with a review 2 class {"passing its class test" if v == "absent" else "equal to this branch absent"})')
         for d in diffs[:12]:
             print('  DIFFERS', d)
     moved = sum(1 for name, *_ in base if json.loads(res[(name, 'ref')]['calls'])['select'])

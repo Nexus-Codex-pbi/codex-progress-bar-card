@@ -55,7 +55,7 @@ def render_one(browser, bundle, layout, unit):
         pane = page.evaluate(SLICE)
     finally:
         ctx.close()
-    return {'dom': hashlib.sha256(dom.encode()).hexdigest(), 'png': hashlib.sha256(png).hexdigest(), 'read': read, 'pane': pane, 'errors': errors}
+    return {'domText': dom, 'dom': hashlib.sha256(dom.encode()).hexdigest(), 'png': hashlib.sha256(png).hexdigest(), 'read': read, 'pane': pane, 'errors': errors}
 
 
 def surfaces_ok(read, unit):
@@ -104,7 +104,13 @@ def main():
     bad = [f'{lay}: {b}' for lay in ('list', 'grid') for b in surfaces_ok(res[('head', lay, 'kg')]['read'], 'kg')]
     same = [lay for lay in ('list', 'grid') if res[('head', lay, 'kg')]['dom'] == res[('main', lay, None)]['dom']
             and res[('head', lay, 'kg')]['png'] == res[('main', lay, None)]['png']]
-    case('U02', not bad and len(same) == 2, f'unit "kg": pair {res[("head", "list", "kg")]["read"][0]["pair"]!r}; DOM+PNG identical to main (no unit saved) in {len(same)}/2 layouts {bad[:3]}')
+    # review 2 finding 8: at 360 px the list is a width where main loses axis ticks; there the difference must be
+    # exactly that registered class (legacy_parity.class_holds 'review2-axis-ticks-kept'), nothing else
+    from legacy_parity import class_holds
+    by_class = [lay for lay in ('list', 'grid') if lay not in same
+                and class_holds('review2-axis-ticks-kept', res[('head', lay, 'kg')]['domText'], res[('main', lay, None)]['domText'])]
+    case('U02', not bad and len(same) + len(by_class) == 2, f'unit "kg": pair {res[("head", "list", "kg")]["read"][0]["pair"]!r}; DOM+PNG identical to main (no unit saved) in {len(same)}/2 layouts, '
+         f'differing only by class review2-axis-ticks-kept in {by_class} {bad[:3]}')
     same = [lay for lay in ('list', 'grid') if res[('head', lay, '')]['dom'] == res[('head', lay, None)]['dom']
             and res[('head', lay, '')]['png'] == res[('head', lay, None)]['png']]
     case('U03', len(same) == 2, f'unit "": DOM+PNG identical to unit absent in {len(same)}/2 layouts')

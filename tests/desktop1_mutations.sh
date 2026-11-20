@@ -7,6 +7,8 @@
 # "MUTATION <name>: <verdict line> -> CAUGHT|SURVIVED|HARNESS ERROR" and the totals.
 #   bash tests/desktop1_mutations.sh            (MUT_ONLY=<regex> keeps only mutants whose name matches)
 # Desktop round 2 (items 1, 2, 3, 5, 6 and gate rules S2-added, S5, S6, S7, U01-U05) appended below as r2-*.
+# Review 2 (findings 1-8 and the gates format_parity P/E/M, fx_rows R/A/D, axis_ticks, legacy_parity class_holds,
+# legacy_matrix led-strip-edge-overrun, nonchart missing-field-panel-fit, pane_check fx-rows) appended as r3-*.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -37,7 +39,7 @@ PY
   fi
   local out rc; out=$("$@" 2>&1); rc=$?
   git checkout -- "$file"
-  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES)' | head -2 | paste -sd' ' - | cut -c1-200)
+  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [PEM]|FXROWS|AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE)' | head -2 | paste -sd' ' - | cut -c1-200)
   if echo "$out" | grep -q 'Traceback\|matched no case'; then
     echo "$out" | grep -A2 'Traceback\|matched no case' | tail -3
     echo "MUTATION $name: check crashed -> HARNESS ERROR"; harness=$((harness + 1))
@@ -101,6 +103,45 @@ mutate r2-i6-kg-default $S 'value: "",
         placeholder: "No unit"' 'UNIT U01: FAIL' python3 "$HERE/unit_cases.py"
 mutate r2-i6-kg-placeholder $S 'placeholder: "No unit"' 'placeholder: "kg"' 'UNIT U05: FAIL' python3 "$HERE/unit_cases.py"
 mutate r2-i6-saved-unit-ignored $V 'const unit = includeUnit ? settings.valueUnit.value : "";' 'const unit = "";' 'UNIT U02: FAIL|UNIT U04: FAIL' python3 "$HERE/unit_cases.py"
+# ---- Review 2 (fix round 3) ----
+FP="python3 $HERE/format_parity.py"
+FX="python3 $HERE/fx_rows.py"
+# findings 1 and 3 (Step 0 formatter, reached through formatReading) and the P prediction
+mutate r3-f1-quotes-dropped $V 'const formatted = formatModelNumber(value, format, this.host.locale);' 'const formatted = formatModelNumber(value, format?.replace(/"/g, ""), this.host.locale);' 'MISS E .*quoted percent is text' $FP
+mutate r3-f3-huge-is-infinite $V 'const formatted = formatModelNumber(value, format, this.host.locale);' 'const formatted = formatModelNumber(Math.abs(value) > 1e300 ? value * Infinity : value, format, this.host.locale);' 'MISS E .*huge finite' $FP
+mutate r3-p-plain-format-changed $V '        let text = formatted;' '        let text = formatted.replace(/,/g, "");' 'DIFFERS P ' $FP
+# finding 2: the unit once, and still on a unitless model
+mutate r3-f2-unit-twice $V 'return body.endsWith(u) || body.startsWith(u);' 'return false && body.endsWith(u);' 'MISS E .*: once' $FP
+mutate r3-f2-unit-never $V 'return unit && !modelPrintsUnit(formatted, unit) ?' 'return unit && false ?' 'MISS E .*explicit unit on a unitless model' $FP
+# finding 4: only the missing role, full and short
+mutate r3-f4-names-both $V 'const missingOne = !noValidValues && this.currentBound !== this.maxBound' 'const missingOne = false && this.currentBound !== this.maxBound' 'MISS M .*only bound 300x200' $FP
+mutate r3-f4-short-names-both $V 'missingOne ? `${t("Visual_EmptyState_Prefix")}${missingOne}` :' 'missingOne ? t("Visual_EmptyState_Short") :' 'MISS M .*only bound 90x60' $FP
+# finding 5: each per-row resolution, and the pane wiring (pane_check fx-rows)
+mutate r3-f5-rowcolor-null $V 'return typeof color === "string" && color ? color : null;' 'return null && color;' 'FAIL R .*/trackColor/' $FX --only R
+mutate r3-f5-track $V 'const rowTrack = this.rowColor(row, "barSettings", "trackColor");' 'const rowTrack: string | null = null;' 'FAIL R .*/trackColor/' $FX --only R
+mutate r3-f5-rowbg $V ': (this.rowColor(row, "barSettings", "rowBackground") ??' ': (null ??' 'FAIL R .*/rowBackground/' $FX --only R
+mutate r3-f5-category $V ': this.rowColor(row, "valueSettings", "categoryColor") ??' ': null ??' 'FAIL R .*/categoryColor/' $FX --only R
+mutate r3-f5-label $V ': this.rowColor(row, "valueSettings", "labelColor") ??' ': null ??' 'FAIL R .*/labelColor/' $FX --only R
+mutate r3-f5-zone $V 'const rowZone = this.rowColor(row, "zoneSettings", bandProperty[rowBand]);' 'const rowZone: string | null = null;' 'FAIL R .*/(safe|warning|danger)Color/' $FX --only R
+mutate r3-f5-pane-unwired $V '                slice.altConstantSelector = undefined;
+            }' '                slice.altConstantSelector = undefined;
+                delete (slice as { selector?: unknown }).selector;
+            }' 'PANE fx-rows: .*[(]0/[1-9]' python3 "$HERE/pane_check.py"
+# finding 6: author colours survive (A), defaults untouched (D)
+mutate r3-f6-authorset-false $V 'return !!saved && !!value && value.toLowerCase() !== defaultHex.toLowerCase();' 'return false && !!saved && !!value && value !== defaultHex;' 'FAIL A .*/(title|track|category|label|values-pair)/' $FX --only A
+mutate r3-f6-background-replaced $V 'if (codex.mode !== "auto" && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'if (false && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'FAIL A .*/background/' $FX --only A
+mutate r3-f6-background-invisible $V 'const pct = savedPct ? bgTransparencyPct : codex.transparencyPct;' 'const pct = savedPct ? bgTransparencyPct : bgTransparencyPct;' 'FAIL A .*/background-unsaved-transparency/' $FX --only A
+mutate r3-f6-defaults-raw $V '        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
+        return forcedInk(' '        if (true || authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
+        return forcedInk(' 'DIFFERS D ' $FX --only D
+# finding 8: ticks never fall (axis_ticks), and the change stays inside the widths where main loses ticks (legacy_parity)
+mutate r3-f8-no-hold $V '|| (layout === "list" && axisTickCount(rowWidth - 118 - this.valuesWidth) < axisTickCount(rowWidth));' '|| false;' 'AXIS TICKS head: [1-9][0-9]* failing' python3 "$HERE/axis_ticks.py"
+mutate r3-f8-always-compact $V '|| (layout === "list" && axisTickCount(rowWidth - 118 - this.valuesWidth) < axisTickCount(rowWidth));' '|| layout === "list";' 'DIFFERS list__light__wide' python3 "$HERE/legacy_parity.py"
+# finding 7: the registered corrections go stale when the fix is undone (and nothing else may differ)
+mutate r3-f7-led-fit-undone $V '        this.fitLedStrips();' '        void this.ledStrips;' '[1-9][0-9]* stale|[1-9][0-9]* fit no class' python3 "$HERE/legacy_matrix.py"
+mutate r3-f7-panel-fit-undone $V '            if (fits()) break;
+            step();' '            if (fits() || !fits()) break;
+            step();' 'stale [1-9]|unregistered [1-9]' python3 "$HERE/nonchart_parity.py"
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"

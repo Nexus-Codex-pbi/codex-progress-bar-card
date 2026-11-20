@@ -67,7 +67,24 @@ MODEL_JS = """() => {
       if (p.placeholder === 'No unit') p.placeholder = 'kg';
     }
   }
-  return JSON.stringify({ model: m, all, removed, fx, unit });
+  // Review 2 finding 5: the seven repeating colours carry the wildcard selector Fixed Colour and Values Colour already
+  // carry (fx resolved per row). On this branch's bundle only, exactly that selector is taken off those seven so
+  // the rest of the model is compared; each removal is reported ("PANE fx-rows") and the count is checked.
+  const rowfx = [], rowshown = [], anchorfx = [];
+  const SEVEN = ['barSettings.trackColor', 'barSettings.rowBackground', 'valueSettings.categoryColor', 'valueSettings.labelColor',
+                 'zoneSettings.safeColor', 'zoneSettings.warningColor', 'zoneSettings.dangerColor'];
+  for (const c of (m.cards || [])) for (const g of (c.groups || [])) for (const s of g.slices) {
+    const d = s.control && s.control.properties && s.control.properties.descriptor;
+    if (d && ['zoneSettings.fixedColor', 'valueSettings.valuesColor'].includes(d.objectName + '.' + d.propertyName) && d.selector) anchorfx.push(d.propertyName);
+    if (!d || !SEVEN.includes(d.objectName + '.' + d.propertyName)) continue;
+    rowshown.push(d.objectName + '.' + d.propertyName);
+    if (d.selector) rowfx.push(`${d.objectName}.${d.propertyName}:${JSON.stringify(d.selector)}|alt ${JSON.stringify(d.altConstantValueSelector)}|${d.instanceKind}`);
+    if (window.PANE_UNIT_HEAD && !window.PANE_KEEP_DISPLAY && d.selector && d.selector.data && d.selector.data[0] && d.selector.data[0].dataViewWildcard) {
+      delete d.selector;
+      if (d.altConstantValueSelector === undefined) delete d.altConstantValueSelector;
+    }
+  }
+  return JSON.stringify({ model: m, all, removed, fx, unit, rowfx, rowshown, anchorfx });
 }"""
 
 
@@ -120,6 +137,9 @@ def models(browser, bundle, fixtures, head=False):
 
 def compare(browser):
     mb, sha = main_bundle()
+    import hashlib
+    for which, path in (('main', mb), ('head', render.OUT_ROOT / 'bundle' / 'visual.js')):
+        print(f'BUNDLE {which} {path} sha256 {hashlib.sha256(Path(path).read_bytes()).hexdigest()}')
     fixtures = render.load_fixtures()
     a = models(browser, mb, fixtures)
     b = models(browser, render.OUT_ROOT / 'bundle' / 'visual.js', fixtures, head=True)
@@ -138,13 +158,29 @@ def compare(browser):
     unitdelta = {}
     for k in b:
         unitdelta.setdefault((tuple(a[k]['unit']), tuple(b[k]['unit'])), []).append(k)
-    return len(a) - len(diffs), len(a), diffs + [f'{k} (main holds an added property)' for k in leaked], sha, delta, fxdelta, unitdelta
+    # a model may hide some of the seven (e.g. zone colours with zones off): every slice SHOWN must carry the selector,
+    # and across the models all seven must be shown somewhere
+    # where no row renders (setup message) Fixed Colour and Values Colour carry no selector either (there is no row to
+    # carry a rule): there the seven must carry none, like those two; everywhere else every shown one must carry it
+    def wired(k):
+        return len(b[k].get('anchorfx', [])) > 0
+    full = sum(1 for k in b if ((len(b[k].get('rowfx', [])) == len(b[k].get('rowshown', [])) > 0) if wired(k)
+                                else not b[k].get('rowfx')))
+    unwired = sorted(k for k in b if not wired(k))
+    print(f'   PANE fx-rows: models with no row (Fixed/Values Colour unwired too, the seven must be too): {unwired}')
+    b = {k: v for k, v in b.items() if wired(k)}
+    shown = sum(len(b[k].get('rowshown', [])) for k in b)
+    carried = sum(len(b[k].get('rowfx', [])) for k in b)
+    seen = len({x for k in b for x in b[k].get('rowshown', [])})
+    rowfx = ((full, shown, carried, seen), sum(len(a[k].get('rowfx', [])) for k in a),
+             __import__('collections').Counter(x.split(':', 1)[1] for k in b for x in b[k].get('rowfx', [])))
+    return len(a) - len(diffs), len(a), diffs + [f'{k} (main holds an added property)' for k in leaked], sha, delta, fxdelta, unitdelta, rowfx
 
 
 def main():
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
-        same, total, diffs, sha, delta, fxdelta, unitdelta = compare(browser)
+        same, total, diffs, sha, delta, fxdelta, unitdelta, (rowfx_full, rowfx_main, rowfx_kinds) = compare(browser)
         browser.close()
     print(f'PANE: {same}/{total} formatting models identical to main {sha[:7]} (Content padding card, background.show, codexTheme.keepReportColours excluded; Value Unit default normalised)')
     for (extra, missing, removed), keys in sorted(delta.items(), key=lambda kv: -len(kv[1])):
@@ -157,7 +193,14 @@ def main():
         print(f'PANE unit: {len(keys)}/{total} models: Value Unit on main {list(ma)}, here {list(he)} (item 6, normalised to main)')
     for d in diffs[:10]:
         print('PANE DIFF', d)
-    sys.exit(0 if not diffs else 1)
+    full, shown, carried, seen = rowfx_full
+    print(f'PANE fx-rows: {full}/{total} models pass (a model with rows carries the wildcard selector on every repeating-colour slice it shows; '
+          f'one with no row carries none, like Fixed Colour and Values Colour) '
+          f'({carried}/{shown} slices; {seen}/7 of the repeating colours shown across the models) (review 2 finding 5); '
+          f'main carries it on {rowfx_main} of those slices')
+    for k, v in sorted(rowfx_kinds.items(), key=lambda kv: -kv[1])[:3]:
+        print(f'   PANE fx-rows {v} slices: {k}')
+    sys.exit(0 if not diffs and full == total and carried == shown and seen == 7 and rowfx_main == 0 else 1)
 
 
 if __name__ == '__main__':

@@ -152,3 +152,32 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   normalises only that default and prints `PANE unit`. Normalising " kg" out of main's DOM does NOT make the DOMs equal:
   the value column is sized to the text with its unit (97 px -> 96 px on list light narrow).
 - `desktop1_mutations.sh` r2-* mutants; `MUT_ONLY=<regex>` runs a subset.
+
+## Review 2 (fix round 3): formats, unit once, setup text, fx per row, forced themes, fit registrations, axis ticks
+
+- Step 0: `src/shared/numberFormat.ts` and `cardSignature.ts` copied from `_shared/formatting` (no other shared edit).
+  `format_parity.py` P: formats with no quoted or escaped text and values below 1e300 print the row pair, accessible
+  name and tooltip exactly as 97fe576 (built from git); E: the owner-approved classes (quoted text printed, quoted or
+  escaped % is text with no x100, huge finite percentages in full, text-only zero section printed) and finding 2 (a
+  saved unit the model already prints is printed once; a unit on a unitless model still prints); M: finding 4, the
+  setup message names only the missing field (full at 300x200, short at 90x60 with the full text as tooltip and
+  accessible name; neither bound unchanged).
+- Finding 5/6 `fx_rows.py`: R every per-row colour picker honours a rule per row (neighbouring rows differ; the card
+  colour for a row without one) in Automatic/Dark/Light x Keep report colours off/on x both pages; A an author-set
+  colour (title, track, category, values pair and percentage, subtitle, background) survives forced Dark/Light; D every
+  colour at default renders DOM + PNG identical to 97fe576. `pane_check.py` takes exactly the wildcard selector off the
+  seven newly wired slices and prints `PANE fx-rows`: a model with rows carries it on every one of the seven it shows,
+  a model with no row (setup message) carries none, like Fixed Colour and Values Colour; all seven shown somewhere;
+  main none.
+- Finding 7: `legacy_matrix.py` adds the reviewer's Rail fixture (`rail/` cases) and class `led-strip-edge-overrun`
+  (PNG compared outside the union of both renders' tracks and blocks). A difference that fits no class is re-rendered
+  alone (fresh page per bundle); if then identical it is counted identical and named on a "differed in the long run
+  only" line, otherwise it fails;
+  `nonchart_parity.py` checks the states main did NOT fit: identical, or listed in `missing-field-panel-fit` with its
+  test (main scrolls, head fits, DOM equal with the message text, the panel's own attributes and the title's
+  shortening styles set aside; `--write-registration` prints the candidates, it never writes); a listed case
+  main fitted fails. State "Max Value not bound" compares the text-emptied DOM (class `review2-missing-role-text`).
+- Finding 8 `axis_ticks.py`: widths 200-700 (5 px) x heights 150/300/420 x 1/4/12/60 rows x both pages; the rendered
+  tick count never falls as width grows, and with `--compare main` every differing size is one where main loses ticks.
+  `legacy_parity.py` checks each case registered with a `class` against that class's test (`class_holds`).
+- `desktop1_mutations.sh` r3-* mutants (`MUT_ONLY='^r3-'`).

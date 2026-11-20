@@ -282,10 +282,15 @@ def p01(rig):
     c = render_set(rig, rig.bundle, jobs, pad(**DEFAULTS), root / 'explicit-default')
     bad = []
     fit = [name for name in a if a[name].get('needsFit')]
+    # review 2: a case registered with a class (tests/registered_deltas.json; its class test is run by legacy_parity.py
+    # and control.sh) differs from main by that class; as with the fit, explicit-default must equal absent
+    import json
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())['cases']
+    classed = [name for name in a if (reg.get(name) or {}).get('class') and not a[name].get('needsFit')]
     for name in a:
         for label, other in (('absent', b), ('explicit', c)):
             ra, rb = a[name], other[name]
-            if ra.get('needsFit'):
+            if ra.get('needsFit') or name in classed:
                 # Desktop round 1: the reference overflowed, this branch draws the fit (registered scroller, scale,
                 # title); absent is the fit itself, explicit-default must equal it
                 if label == 'absent':
@@ -299,8 +304,9 @@ def p01(rig):
             if ra.get('pngSha256') != rb.get('pngSha256'):
                 bad.append(f'{label} {name} PNG')
     check(not bad, f'{len(bad)} differences vs {PAD_BASE}: {bad[:6]}')
-    return (f'{len(jobs) - len(fit)} cases x (absent, explicit default) identical to {PAD_BASE} in DOM and PNG bytes; '
-            f'{len(fit)} whose {PAD_BASE} render overflowed: explicit default identical to absent (the fit)')
+    return (f'{len(jobs) - len(fit) - len(classed)} cases x (absent, explicit default) identical to {PAD_BASE} in DOM and PNG bytes; '
+            f'{len(fit)} whose {PAD_BASE} render overflowed: explicit default identical to absent (the fit); '
+            f'{len(classed)} registered with a review 2 class: explicit default identical to absent')
 
 
 # ─── P02 (T2) ───────────────────────────────────────────────────────

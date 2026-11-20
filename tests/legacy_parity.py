@@ -25,6 +25,7 @@ registered delta no longer differs (a stale registration hides nothing, so it fa
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -35,6 +36,32 @@ import render  # noqa: E402
 from scrollbars import build_ref  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+TICK = re.compile(r'^\s*"(0|20|40|60|80|100|120)"$')
+
+
+def empty_text_removed(dom):
+    """The serialised DOM with every .progress-empty-text subtree's contents set aside (indentation-delimited)."""
+    out, skip = [], None
+    for line in dom.splitlines():
+        indent = len(line) - len(line.lstrip())
+        if skip is not None:
+            if indent > skip:
+                continue
+            skip = None
+        out.append(line)
+        if 'class="progress-empty-text"' in line:
+            skip = indent
+    return '\n'.join(out)
+
+
+def class_holds(cls, head_dom, main_dom):
+    """Review 2: the mechanical test behind a registered case's class (a case whose class fails is unregistered)."""
+    if cls == 'review2-axis-ticks-kept':  # main left compact (header row) and lost ticks; head kept the compact axis
+        ticks = lambda d: sum(1 for line in d.splitlines() if TICK.match(line))  # noqa: E731
+        return 'pbc-phead' in main_dom and 'pbc-phead' not in head_dom and ticks(head_dom) - ticks(main_dom) == 4
+    if cls == 'review2-missing-role-text':  # only the setup message text differs
+        return head_dom != main_dom and empty_text_removed(head_dom) == empty_text_removed(main_dom)
+    return False
 PAGES = {'quirks': '<html><head></head><body style="margin:0"></body></html>',
          'standards': '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"></body></html>'}
 
@@ -92,13 +119,17 @@ def main():
                     what = '+'.join(k for k, key in (('dom', 'domSha256'), ('png', 'pngSha256')) if ra.get(key) != rb.get(key))
                     diff.append((name, what))
             allowed = {} if a == 'dist' else registered
-            unregistered = [(n, w) for n, w in diff if n not in allowed]
+            # a case registered under a review 2 class must also pass that class's test, read from the saved DOMs
+            failed_class = [n for n, w in diff if n in allowed and allowed[n].get('class')
+                            and not class_holds(allowed[n]['class'], (out / mode / a / 'dom' / f'{n}.txt').read_text(),
+                                                (out / mode / b / 'dom' / f'{n}.txt').read_text())]
+            unregistered = [(n, w) for n, w in diff if n not in allowed or n in failed_class]
             stale = [] if a == 'dist' else [n for n in allowed if n not in dict(diff)
                                              and any(n == c[0] for c in cases) and mode in allowed[n].get('modes', list(PAGES))]
             print(f'PARITY {mode} {a} vs {b}: {same}/{len(cases)} identical; {len(diff) - len(unregistered)} registered deltas; '
                   f'{len(unregistered)} unregistered; {len(stale)} stale registrations; {len(findings)} render findings')
             for n, w in unregistered:
-                print(f'  DIFFERS {n} ({w})')
+                print(f'  DIFFERS {n} ({w})' + (f' (listed under {allowed[n]["class"]} but fails its test)' if n in failed_class else ''))
             for n, w in diff:
                 if n in allowed:
                     print(f'  REGISTERED {n} ({w}): {allowed[n]["reason"]}')

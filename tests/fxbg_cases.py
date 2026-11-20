@@ -6,11 +6,14 @@ Chromium ($PBC_CHROME).
 
   K01  Keep report colours, inks, list and grid: with Dark, Light or Neon forced and the toggle on, the title,
        category, percentage, actual/target and label text set to Green / Orange / Red / #008000 / #D13438 / #FFA500
-       paint that colour verbatim and equal Automatic; with it off the guard replaces at least one (the case can
-       fail); untouched defaults with it on are DOM-identical to it off; high contrast still wins.
+       paint that colour verbatim and equal Automatic; with it off they paint verbatim too (review 2 finding 6, owner
+       rule: an author-set colour survives a forced theme); sensitivity: the same inks saved AT their pane defaults
+       with it off still go through the guard, which replaces at least one (the case can fail); untouched defaults
+       with it on are DOM-identical to it off; high contrast still wins.
   K02  Keep report colours, chrome: a Track Colour that does not separate from the forced surface, and the six
        colours above, paint verbatim (solid track and quantised unlit blocks) and equal Automatic with the toggle
-       on; with it off the low-separation track is replaced.
+       on, and (review 2 finding 6, owner rule) with it off too; sensitivity: an untouched Track Colour in every
+       forced mode takes the mode's track token, not the pane default #eee9dc.
   K03  Conditional formatting (per-row fx) in every mode, toggle on and off: the per-row Values colour (percentage
        and actual/target) and the per-row Fixed colour (bar fill) paint the rule's colour verbatim.
   G01  Show Background off, Automatic/Light/Dark/Neon x list/grid/quantised/empty state, a saved opaque Background
@@ -97,6 +100,12 @@ def merge(*parts):
     for p in parts:
         out = render.deep_merge(out, p)
     return out
+
+
+PANE_DEFAULT_INKS = {'titleSettings': {'titleColor': {'solid': {'color': '#1a1a2e'}}},
+                     'valueSettings': {'categoryColor': {'solid': {'color': '#1a1a1a'}}, 'valuesColor': {'solid': {'color': '#5e5d5a'}},
+                                       'labelColor': {'solid': {'color': '#8a8985'}}}}
+PANE_DEFAULT_RGB = {'rgb(26, 26, 46)', 'rgb(26, 26, 26)', 'rgb(94, 93, 90)', 'rgb(138, 137, 133)'}
 
 
 def inks(c):
@@ -262,6 +271,7 @@ def case_k01():
         for m in FORCED:
             specs[f'{lay}/{m}/default/keep'] = spec(lay, merge(TITLE, mode_obj(m), KEEP), dom=True)
             specs[f'{lay}/{m}/default/off'] = spec(lay, merge(TITLE, mode_obj(m)), dom=True)
+            specs[f'{lay}/{m}/saved-default/off'] = spec(lay, merge(TITLE, PANE_DEFAULT_INKS, mode_obj(m)))
         specs[f'{lay}/hc/Green/keep'] = spec(lay, merge(TITLE, inks('Green'), mode_obj('dark'), KEEP), hc=True)
     sites = ('title', 'category', 'pct', 'sub', 'label')
 
@@ -289,7 +299,14 @@ def case_k01():
                             bad += 1
                             lines.append(f'    {lay} {m} {c} keep on: {site} differs from Automatic')
                     o = res[f'{lay}/{m}/{c}/off']
-                    replaced += sum(1 for site in sites for v in o[site] if v != want)
+                    for site in sites:
+                        wrong = [v for v in o[site] if v != want]
+                        if not o[site] or wrong:
+                            bad += 1
+                            lines.append(f'    {lay} {m} {c} keep off: {site} painted {wrong[:1] or "missing"}, want {want} (owner rule)')
+            for m in FORCED:
+                sd = res[f'{lay}/{m}/saved-default/off']
+                replaced += sum(1 for site in sites for v in sd[site] if v not in PANE_DEFAULT_RGB)
             for m in FORCED:
                 if res[f'{lay}/{m}/default/keep']['dom'] != res[f'{lay}/{m}/default/off']['dom']:
                     bad += 1
@@ -301,13 +318,14 @@ def case_k01():
                 lines.append(f'    {lay} high contrast with keep on painted {nonfg[0]}, want the HC foreground')
         if replaced == 0:
             bad += 1
-            lines.append('    sensitivity: with keep off the guard replaced nothing, so the case cannot fail')
-        lines.insert(0, f'    kept {kept} painted inks; with keep off the guard replaced {replaced}')
+            lines.append('    sensitivity: inks saved at their defaults, keep off: the guard replaced nothing, so the case cannot fail')
+        lines.insert(0, f'    kept {kept} painted inks (keep on; keep off verbatim too); inks saved at their defaults with keep off: the guard replaced {replaced}')
         return bad == 0, lines
     return specs, judge
 
 
 LOW_SEP = {'dark': '#14142e', 'neon': '#14142e', 'light': '#f6f6f6'}
+PANE_DEFAULT_TRACK = '#eee9dc'
 
 
 def case_k02():
@@ -319,6 +337,8 @@ def case_k02():
             for m in FORCED:
                 specs[f'{lay}/{m}/{c}/keep'] = spec(lay, merge(tr, mode_obj(m), KEEP))
                 specs[f'{lay}/{m}/{c}/off'] = spec(lay, merge(tr, mode_obj(m)))
+        for m in FORCED:
+            specs[f'{lay}/{m}/untouched/off'] = spec(lay, mode_obj(m))
 
     def judge(res):
         lines, bad, kept = [], 0, 0
@@ -343,9 +363,13 @@ def case_k02():
             for m in FORCED:
                 low = LOW_SEP[m]
                 off = res[f'{lay}/{m}/{low}/off'][site]
-                if not off or any(v == rgb(low) for v in off):
+                if not off or any(v != rgb(low) for v in off):
                     bad += 1
-                    lines.append(f'    {lay} {m}: keep off kept the low-separation track {low} (sensitivity: the guard must replace it)')
+                    lines.append(f'    {lay} {m}: keep off replaced the author-set track {low} (owner rule: it survives)')
+                un = res[f'{lay}/{m}/untouched/off'][site]
+                if not un or any(v == rgb(PANE_DEFAULT_TRACK) for v in un):
+                    bad += 1
+                    lines.append(f'    {lay} {m}: an untouched track painted the pane default {PANE_DEFAULT_TRACK} (sensitivity: the mode must supply it)')
         lines.insert(0, f'    kept {kept} track paints verbatim')
         return bad == 0, lines
     return specs, judge

@@ -10,6 +10,16 @@ $PBC_OUT/sb-ref-0a12eb6). "Fitted" = the reference's card scrolls in neither dir
   missing-field states   DOM + PNG identical to main
   no valid values        DOM identical to main once each .progress-empty-text is emptied (registered class
                          item2-no-valid-values-text: only the message wording changed)
+  Max Value not bound    the same text-emptied DOM comparison (registered class review2-missing-role-text: the message
+                         names only the missing field; nothing bound keeps today's prompt, so no data view and no rows
+                         stay DOM + PNG identical)
+Review 2 finding 7: a case the reference did NOT fit (its card scrolls) must render exactly as the reference, unless it
+is listed in the registered class missing-field-panel-fit, whose test is: the reference card scrolls, the head card
+scrolls in neither direction, and the DOM with the message text emptied and the panel's own attributes (style, role,
+aria-label, title on .progress-empty and its descendants), the card's width/height/transform/transform-origin (scaled below its
+minimum size), and the title's display, wrapping and ellipsis properties and tooltip (the title shed or
+shortened with its tooltip; its text is still compared) and a card aria-label equal to the title text set aside, equals the reference's. A listed case the reference already fitted
+fails, and so does a listed case that no longer passes (stale).
 Prints "NONCHART <state>: main fitted N/M; identical K/N" and exits 1 when any fitted case differs.
   python3 tests/nonchart_parity.py
 """
@@ -35,7 +45,15 @@ READ = """() => { const c = document.querySelector('.progress-bar-card-container
   const scrolls = c.scrollHeight > c.clientHeight || c.scrollWidth > c.clientWidth;
   const dom = pbcSerialize();
   document.querySelectorAll('.progress-empty-text').forEach(t => t.replaceChildren());
-  return { scrolls, dom, domNoText: pbcSerialize() }; }"""
+  const domNoText = pbcSerialize();
+  document.querySelectorAll('.progress-empty, .progress-empty *').forEach(e => ['style', 'role', 'aria-label', 'title'].forEach(k => e.removeAttribute(k)));
+  // the fit's card-level steps: the title shed into the card's aria-label (only when it names the title) and the card
+  // scaled below its minimum size (the container's and title's own styles)
+  const t = c.querySelector('.progress-bar-card-title');
+  if (c.getAttribute('aria-label') && t && c.getAttribute('aria-label') === t.textContent) c.removeAttribute('aria-label');
+  ['width', 'height', 'transform', 'transform-origin'].forEach(k => c.style.removeProperty(k));
+  if (t) { ['display', 'overflow-wrap', 'white-space', 'overflow', 'text-overflow'].forEach(k => t.style.removeProperty(k)); t.removeAttribute('title'); }
+  return { scrolls, dom, domNoText, domPanelless: pbcSerialize() }; }"""
 
 
 def run(browser, bundle, mode):
@@ -65,6 +83,8 @@ def run(browser, bundle, mode):
 
 def main():
     head, mainb, refb = render.OUT_ROOT / 'bundle' / 'visual.js', scrollbars.build_ref('main'), scrollbars.build_ref(REF)
+    for which, b in (('head', head), ('main', mainb), ('ref', refb)):
+        print(f'BUNDLE {which} {b} sha256 {hashlib.sha256(Path(b).read_bytes()).hexdigest()}')
     res, errors = {}, []
     with sync_playwright() as runner:
         browser = scrollbars.launch(runner)
@@ -75,15 +95,19 @@ def main():
                 errors += e
         browser.close()
     status = 1 if errors else 0
+    import json
+    reg = json.loads((HERE / 'registered_deltas.json').read_text())['classes']
+    fit_cases = set(reg.get('missing-field-panel-fit', {}).get('cases', []))
     for ref, label, keep in (('main', 'main 685abea', lambda k: '/padabsent/' in k), ('ref', '0a12eb6', lambda k: True)):
         fitted_total = same_total = 0
         for state in STATES:
             keys = [k for k in res[ref] if f'/{state}/' in k and keep(k)]
             fitted = [k for k in keys if not res[ref][k]['scrolls']]
-            if state == 'state-invalid':
+            if state in ('state-invalid', 'state-nomax'):
                 same = [k for k in fitted if res['head'][k]['domNoText'] == res[ref][k]['domNoText']]
                 textdiff = sum(1 for k in fitted if res['head'][k]['dom'] != res[ref][k]['dom'])
-                how = f'DOM identical outside the message text (class item2-no-valid-values-text; text differs in {textdiff}/{len(fitted)})'
+                cls = 'item2-no-valid-values-text' if state == 'state-invalid' else 'review2-missing-role-text'
+                how = f'DOM identical outside the message text (class {cls}; text differs in {textdiff}/{len(fitted)})'
             else:
                 same = [k for k in fitted if res['head'][k]['dom'] == res[ref][k]['dom'] and res['head'][k]['png'] == res[ref][k]['png']]
                 how = 'DOM + PNG identical'
@@ -96,6 +120,36 @@ def main():
             if len(same) != len(fitted):
                 status = 1
         print(f'NONCHART vs {label}: {same_total}/{fitted_total} fitted state renders match; {len(errors)} page errors')
+        if ref != 'main':
+            continue
+        # finding 7: cases main did not fit
+        textless = lambda k: '/state-invalid/' in k or '/state-nomax/' in k  # noqa: E731
+        unfit = [k for k in res['main'] if keep(k) and res['main'][k]['scrolls']]
+        same_u, fixed, bad = [], [], []
+        for k in unfit:
+            h, m = res['head'][k], res['main'][k]
+            if (h['domNoText'] == m['domNoText'] if textless(k) else (h['dom'] == m['dom'] and h['png'] == m['png'])):
+                same_u.append(k)
+            elif k in fit_cases and not h['scrolls'] and h['domPanelless'] == m['domPanelless']:
+                fixed.append(k)
+            else:
+                bad.append(k)
+        wrongly = sorted(k for k in fit_cases if k in res['main'] and not res['main'][k]['scrolls'])
+        stale = sorted(k for k in fit_cases if k in res['main'] and k not in fixed and k not in wrongly)
+        print(f'NONCHART vs main, not fitted on main: {len(unfit)}; identical {len(same_u)}; registered missing-field-panel-fit {len(fixed)}; '
+              f'unregistered {len(bad)}; listed but fitted on main {len(wrongly)}; stale {len(stale)}')
+        for k in bad[:12]:
+            print('   UNREGISTERED', k, 'head scrolls' if res['head'][k]['scrolls'] else 'head fits',
+                  'panel-less DOM equal' if res['head'][k]['domPanelless'] == res['main'][k]['domPanelless'] else 'panel-less DOM differs')
+        for k in wrongly[:8]:
+            print('   LISTED BUT FITTED ON MAIN', k)
+        for k in stale[:8]:
+            print('   STALE', k)
+        if bad or wrongly or stale:
+            status = 1
+        if '--write-registration' in sys.argv:
+            print('CANDIDATES ' + json.dumps(sorted(k for k in bad if not res['head'][k]['scrolls']
+                                                    and res['head'][k]['domPanelless'] == res['main'][k]['domPanelless'])))
     sys.exit(status)
 
 
