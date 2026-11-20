@@ -233,3 +233,9 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   class from `expect()` in `numberFormat.sweep.cjs` (sliced from that file's own text). A row is ref-equal, or the
   text its shared class derives; anything else is unnamed and fails FORMAT O. `PBC_NF_SRC=<file>` runs another
   formatter source (control: the eaaa4f22 copy leaves rows unnamed).
+- `reading_cases.py --only F1|F2|F3`: F1, a value side its format prints as nothing removes the whole pair (an
+  absent target side leaves the value alone) in the drawn text, tooltip and accessible name; F2, NaN / Infinity in
+  any number role reads as blank (planted control: a category whose text is "NaN" is caught); F3, a numeric Label
+  measure or category prints through its model format.
+- `signature_neon.py`: the F3 colour audit's one breaking cell. Under Neon a Corner Accents Custom Color (Auto Color
+  off) is painted as set; Auto Color on still takes the flare; high contrast paints the system colour.

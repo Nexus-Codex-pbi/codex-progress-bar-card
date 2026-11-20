@@ -343,7 +343,10 @@ export class Visual implements IVisual {
             // (scope "flare") and the card's glow budget.
             applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, {
                 autoHex: this.offMark(neonColorFor("#00d9ff", codex), [paletteBg]),
-                flareHex: this.offFlare(flareHexFor(codex), paletteBg),
+                // F3 colour audit: a Custom Color the author set (Auto Color off) is painted as set under Neon
+                // too; the flare replaces only the visual's own auto colour
+                flareHex: this.formattingSettings.cardSignature.autoColor.value
+                    ? this.offFlare(flareHexFor(codex), paletteBg) : undefined,
                 hcActive: hc.active,
                 hcColor: hc.color,
                 mirror: true,

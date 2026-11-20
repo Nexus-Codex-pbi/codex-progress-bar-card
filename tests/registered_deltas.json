@@ -1000,6 +1000,11 @@
    "reason": "Round 4 follow-up F3: a Label measure or a category that is a number now prints with its data model format, as Power BI's own visuals print it (a Label of 1234.5678 with format #,0.0 reads 1,234.6, not 1234.5678; a category 1234.5 with format #,0 reads 1,235), under the row, in the tooltip and in the accessible name. A number its format prints as nothing shows no label. Text labels and categories are unchanged.",
    "test": "tests/reading_cases.py F3: numeric Label with #,0.0, 0%, # at 0 and no format; numeric category with #,0 and 0; control text label and category x list, grid, LED list x both pages: row text, label element, accessible name and tooltip exact. The legacy fixtures carry text labels and categories only, so the class touches none of them.",
    "release_note": "Fixed: a numeric Label measure or category now uses its number format from the data model."
+  },
+  "f3-corner-accent-custom-colour-under-neon": {
+   "reason": "Round 4 follow-up F3 colour audit: under the Neon theme a Corner Accents Custom Color the author set (Auto Color off) is now painted as set, with Keep report colours on or off. Before, the Neon flare colour replaced it. With Auto Color on the accents still take the flare colour; high contrast still paints the system colour.",
+   "test": "tests/signature_neon.py: Neon x Keep off/on x Custom Color set, saved equal to its default, and set with a Flare Colour also set; controls Auto Color on takes the set flare, Dark paints the Custom Color, high contrast paints the system colour; both pages. The legacy fixtures set no Custom Color under Neon, so the class touches none of them.",
+   "release_note": "Fixed: under the Neon theme, a Corner Accents custom colour now shows as chosen instead of the flare colour."
   }
  }
 }
