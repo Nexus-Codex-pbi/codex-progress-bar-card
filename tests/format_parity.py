@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Value text against the RECORDED reference (review 3 finding 2; owner decision 2026-11-20 "no comma by default").
 
-  O  oracle: rows sampled from _shared/tests/numberFormat.placement.oracle.json (what Microsoft's formattingutils 6.1.2
-     printed, en-US), every group (exponent, padded, interior, rawText, negative, untouched), one row on Current Value
-     and a positive row of the same format on Max Value per card. The row's value pair, its accessible name and its
-     tooltip Current/Max items must print the reference, or, where the shared formatter differs from it, a NAMED class
-     of difference from _shared/tests/numberFormat.placement.cjs classify() (tests/format_oracle.cjs). No expectation
-     comes from a previous head.
+  O  oracle: rows sampled from _shared/tests/numberFormat.placement.oracle.json and numberFormat.sweep.extra.json
+     (what Microsoft's formattingutils 6.1.2 printed, en-US), every group (exponent, padded, interior, rawText,
+     negative, untouched, extra), one row on Current Value and a positive row of the same format on Max Value per
+     card. The row's value pair, its accessible name and its tooltip Current/Max items must print the reference, or,
+     where the shared formatter differs from it, the text of a NAMED class from _shared/tests/numberFormat.sweep.cjs
+     expect() (tests/format_oracle.cjs). No expectation comes from a previous head.
   U  review 3 finding 3: a saved Value Unit is dropped only when the model text already prints it as a whole token
      (at either end, bounded by a space, a digit or the end, same case): g with kg, m with km, t with kt, h with hrs
      still print; kg with kg, % with %, hrs with hrs print once; no unit saved prints none.
