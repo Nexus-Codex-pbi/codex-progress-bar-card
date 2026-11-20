@@ -79,12 +79,9 @@ const MIN_TRACK_WIDTH = 80;
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
  *  digits and separators never matches (it would match the number itself). */
-/** The list axis's tick step for a track width (0..SCALE); its labels number SCALE / step + 1, none below 40 px. */
+/** The list axis's tick step for a track width (0..SCALE). */
 function axisStep(trackWidth: number): number {
     return trackWidth < 180 ? (trackWidth < 60 ? SCALE : 60) : 20;
-}
-function axisTickCount(trackWidth: number): number {
-    return trackWidth < 40 ? 0 : Math.floor(SCALE / axisStep(trackWidth)) + 1;
 }
 
 /** Review 3 finding 3: only a whole token counts. The unit must stand at either end of the number and be bounded
@@ -139,6 +136,9 @@ export class Visual implements IVisual {
      *  chrome resolve as Automatic against the host page (`codex` above is then that Automatic resolution), and
      *  `markTheme` keeps the forced mode's token set for the target tick. On: markTheme === the ink theme. */
     private fillOff = false;
+    /** Review 3 item D: default bar and LED colours are held at >= 3:1 against the track and surface painted, with
+     *  Show Background off (as before) and wherever the card paints its Background (transparency under 100). */
+    private barGuard = false;
     private markTheme: Theme = "light";
     private compactRows = false;
     private valuesWidth = 96;
@@ -326,10 +326,12 @@ export class Visual implements IVisual {
             this.codex = codex;
             this.markTheme = resolved.theme;
             const theme: Theme = codex.theme;
+            const paintedPct = codex.mode !== "auto" || codex.bgHex !== autoBgHex ? codex.transparencyPct : bgTransparencyPct;
             if (codex.mode !== "auto" || codex.bgHex !== autoBgHex) {
                 visibleSurfaceHex = codex.surfaceHex;
                 this.container.style.backgroundColor = toRgba(codex.bgHex, codex.transparencyPct);
             }
+            this.barGuard = fillOff || (!this.isHighContrast && paintedPct < 100);
             // Every renderer judges its ink against THIS — header captions,
             // axis ticks, the axis caption, axis titles and the empty state
             // are already unconditionally adaptive off themeBaseHex, so
@@ -470,10 +472,10 @@ export class Visual implements IVisual {
                 }
             }
             this.valuesWidth = Math.min(280, this.valuesWidth);
-            // Review 2 finding 8 (owner rule: a larger card never shows less): in list layout the compact
-            // treatment holds until the wider layout's track keeps as many axis ticks as the compact track does.
-            this.compactRows = rowWidth - 118 - this.valuesWidth < MIN_TRACK_WIDTH
-                || (layout === "list" && axisTickCount(rowWidth - 118 - this.valuesWidth) < axisTickCount(rowWidth));
+            // Review 3 (tightening review 2 finding 8): holding the compact list to keep seven axis labels cost the
+            // header, the gridlines and whole visible rows wherever it applied, so it is withdrawn and the layout
+            // switches where main switches. The tick drop at that switch is an open owner question.
+            this.compactRows = rowWidth - 118 - this.valuesWidth < MIN_TRACK_WIDTH;
             this.trackWidth = this.compactRows ? rowWidth : rowWidth - 118 - this.valuesWidth;
 
             // ─── v2 header row (list layout only): "Segment" / "Actual /
@@ -1358,7 +1360,7 @@ export class Visual implements IVisual {
         // The bar borders the track and, along the track's outline, the row surface: a default bar colour is
         // held at 3:1 against both with the fill off (unchanged with the fill on).
         const markBehind = [trackColor, rowSurfaceHex];
-        if (signalIsDefault && !hc.active) signalHex = this.offMark(signalHex, markBehind);
+        if (signalIsDefault && !hc.active) signalHex = this.barMark(signalHex, markBehind);
         const glowMix = hc.active ? 0 : (theme === "dark" ? 50 : 0);
 
         // ─── Neon (#819) ───────────────────────────────────────────────
@@ -1480,7 +1482,7 @@ export class Visual implements IVisual {
                     block.style.background = hc.color;
                 } else if (over) {
                     const overHex = mix(signalHex, "#ffffff", 0.45);
-                    block.style.background = signalIsDefault ? this.offMark(overHex, markBehind) : overHex;
+                    block.style.background = signalIsDefault ? this.barMark(overHex, markBehind) : overHex;
                     block.style.boxShadow = neon
                         ? neonShadow(signalHex, neonGlow)
                         : glowMix > 0
@@ -1758,6 +1760,15 @@ export class Visual implements IVisual {
         return typeof color === "string" && color ? color : null;
     }
 
+    /** A DEFAULT bar or LED colour, held at >= 3:1 (review 3 item D): with Show Background off against the track and
+     *  the row surface it borders (as before); with a Background painted under 100% transparency against the track it
+     *  sits in (a light track on a dark painted card cannot hold 3:1 against both). At 100% (nothing painted, every
+     *  legacy report) and in high contrast the colour is unchanged. Never called with a user-set or fx colour. */
+    private barMark(hex: string, behind: string[]): string {
+        if (!this.barGuard) return hex;
+        return holdMarkContrast(hex, this.fillOff ? behind : behind.slice(0, 1));
+    }
+
     /** Fill off only: a DEFAULT mark colour held at >= 3:1 against everything it borders (src/markContrast.ts).
      *  Fill on, or high contrast: the colour unchanged. Never called with a user-set or fx colour. */
     private offMark(hex: string, behind: string[]): string {
@@ -1900,14 +1911,44 @@ export class Visual implements IVisual {
      *  step leaves each piece of text whole or absent. */
     private fitEmptyState(empty: HTMLElement, iconEl: HTMLElement, textEl: HTMLElement, message: string, explanation: string, short: string): void {
         const c = this.container;
-        const fits = (): boolean => c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth;
-        if (fits()) return;
+        const cardFits = (): boolean => c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth;
+        if (cardFits()) return;
+        // Review 3 finding 6: the card not scrolling is not enough (a flex child shrinks and clips its text while the
+        // card still passes). Each piece of text shown must be drawn whole: its own box holds all of its lines, and
+        // that box lies inside every clipping box around it (the panel when it clips, the card). An ellipsis (the
+        // short message, the one-line title) is a whole, intended form.
+        const whole = (el: HTMLElement | null): boolean => {
+            if (!el || el.style.display === "none" || !el.getClientRects().length) return true;
+            if (el.scrollHeight > el.clientHeight + 0.5) return false;
+            const b = el.getBoundingClientRect();
+            for (const box of [empty, c]) {
+                if (getComputedStyle(box).overflowY === "visible") continue;
+                const r = box.getBoundingClientRect();
+                const top = r.top + box.clientTop, bottom = top + box.clientHeight;
+                if (b.top < top - 0.5 || b.bottom > bottom + 0.5) return false;
+            }
+            return true;
+        };
+        const fits = (): boolean => cardFits() && whole(textEl) && whole(iconEl);
         empty.setAttribute("role", "note");
         empty.setAttribute("aria-label", explanation);
+        // Review 3 finding 7: the note's name already carries the whole explanation; the visible icon and message are
+        // hidden from assistive technology so it is read once.
+        iconEl.setAttribute("aria-hidden", "true");
+        textEl.setAttribute("aria-hidden", "true");
         const title = this.fitTitle();
         const steps: Array<() => void> = [
             () => { empty.style.padding = "4px 0"; empty.style.gap = "4px"; },
             () => { iconEl.style.display = "none"; },
+            // review 3 finding 6: a title that wraps to two lines once no single word is too wide for it would take
+            // the message's room at the next pixel; it goes to one line (ellipsis, full text on hover) first
+            () => {
+                if (!title || title.style.whiteSpace === "nowrap") return;
+                title.style.whiteSpace = "nowrap";
+                title.style.overflow = "hidden";
+                title.style.textOverflow = "ellipsis";
+                title.title = title.textContent || "";
+            },
             () => {
                 textEl.textContent = short;
                 textEl.title = message;
