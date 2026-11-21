@@ -336,10 +336,15 @@ def main():
                 hd = (out / mode / 'head' / 'dom' / f'{name}.txt').read_text()
                 gd = (out / mode / 'head-groupold' / 'dom' / f'{name}.txt').read_text()
                 v = grouping.verdict(hd, gd) if hd != gd else 'png-only'
+                # fix round 5 P9: where the only other change is inside a run of 17 or more digits (the extreme
+                # fixtures' huge values), the verdict is 'digits', not 'fit': nothing else about the render moved
+                if v == 'fit' and LONG_DIGITS.sub('#', grouping.mask_styles(grouping.strip_sep(hd))) == \
+                        LONG_DIGITS.sub('#', grouping.mask_styles(grouping.strip_sep(gd))):
+                    v = 'digits'
                 kinds[v] = kinds.get(v, 0) + 1
                 if v == 'fit':
                     fit_cases.append(f'{name}: {grouping.first_difference(hd, gd)}')
-            by_group = (not moved) or v in ('text', 'layout', 'fit')
+            by_group = (not moved) or v in ('text', 'layout', 'fit', 'digits')
             by_registry = name not in groupold_diff or name in registered  # registered cases passed their class above
             if not (by_group and by_registry):
                 unexplained.append((name, what, v))

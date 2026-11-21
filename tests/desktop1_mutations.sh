@@ -76,7 +76,9 @@ mutate i2-shed-title-no-aria $V 'if (e === title) {
                 c.setAttribute("aria-label", title.textContent || "");' 'if (e === title) {
                 void title;' 'S4 title shed' $SB standards/sample-list/120x80/pad16/title-on,standards/grid/120x80/pad16/title-on
 mutate i2-title-breaks-mid-word $V 'if (!tooWide) title.style.overflowWrap = "anywhere";' 'if (tooWide || !tooWide) title.style.overflowWrap = "anywhere";' 'S4 title word' $SB standards/title-long/110x420
-mutate i2-title-no-tooltip $V 'title.title = title.textContent || "";' 'void 0;' 'S4 shortened title lost' $SB standards/title-long/110x420
+mutate i2-title-no-tooltip $V '            title.style.textOverflow = "ellipsis";
+            title.title = title.textContent || "";' '            title.style.textOverflow = "ellipsis";
+            void 0;' 'S4 shortened title lost' $SB standards/title-long/110x420
 # item 4: percentage labels reach 4.5:1
 mutate i4-dim-percentage $V '            pv.style.color = pctColor;' '            pv.style.color = "#9a9a9a";' 'PCT CONTRAST .* [1-9][0-9]* under' python3 "$HERE/pct_contrast.py"
 # ---- Desktop round 2 ----
