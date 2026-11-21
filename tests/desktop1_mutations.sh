@@ -203,6 +203,13 @@ mutate r6-P6-contrast-not-raised $V 'if (inks.every((ink) => contrastRatio(seen(
 mutate r6-P6-hc-opacity $V '            if (cue) {
                 if (selected)' '            if (cue && !cue) {
                 if (selected)' 'MISS S5 ' python3 "$HERE/selection_cases.py"
+# Fix round 5 (r6-*). P8: review 4's surviving mutants m2, m4, m5, now each with a catcher (READING F2 category arm,
+# SIGNATURE NEON Background off arm, FORMAT O cards with different formats on Current and Max Value)
+mutate r6-m2-F2-category-infinity $V 'category: this.fieldText(categories[i], catColumn?.source.format) ?? "",' 'category: (typeof categories[i] === "number" && !Number.isFinite(categories[i] as number) ? String(categories[i]) : this.fieldText(categories[i], catColumn?.source.format)) ?? "",' 'MISS F2 ' $RC --only F2
+mutate r6-m4-neon-accent-fill-off $V 'flareHex: this.formattingSettings.cardSignature.autoColor.value
+                    ? this.offFlare' 'flareHex: (this.formattingSettings.cardSignature.autoColor.value || this.fillOff)
+                    ? this.offFlare' 'MISS (quirks|standards) neon/' python3 "$HERE/signature_neon.py"
+mutate r6-m5-max-wired-to-current-format $V 'const max = this.formatReading(row.maxValue, row.maxFormat, true);' 'const max = this.formatReading(row.maxValue, row.currentFormat, true);' 'MISS O ' $FP
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"

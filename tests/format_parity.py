@@ -4,7 +4,7 @@
   O  oracle: rows sampled from _shared/tests/numberFormat.placement.oracle.json and numberFormat.sweep.extra.json
      (what Microsoft's formattingutils 6.1.2 printed, en-US), every group (exponent, padded, interior, rawText,
      negative, untouched, extra), one row on Current Value and a positive row of the same format on Max Value per
-     card. The row's value pair, its accessible name and its tooltip Current/Max items must print the reference, or,
+     card, and (fix round 5) every 8th card again with a row of a different format on Max Value. The row's value pair, its accessible name and its tooltip Current/Max items must print the reference, or,
      where the shared formatter differs from it, the text of a NAMED class from _shared/tests/numberFormat.sweep.cjs
      expect() (tests/format_oracle.cjs). No expectation comes from a previous head.
   U  review 3 finding 3: a saved Value Unit is dropped only when the model text already prints it as a whole token
@@ -104,11 +104,13 @@ def setup_checks(page):
     return ok, total, lines
 
 
-def config(cur, mx, fmt, unit, w=600, h=200):
+def config(cur, mx, fmt, unit, w=600, h=200, fmt_max=...):
     c = dict(width=w, height=h, rows=[{'category': 'A', 'current': cur, 'max': mx}], strings=render.strings(),
              objects=({'valueSettings': {'valueUnit': unit}} if unit is not None else {}), **render.THEMES['light'])
-    if fmt is not None:
-        c['formats'] = {'current': fmt, 'max': fmt}
+    fmt_max = fmt if fmt_max is ... else fmt_max
+    formats = {k: v for k, v in (('current', fmt), ('max', fmt_max)) if v is not None}
+    if formats:
+        c['formats'] = formats
     return c
 
 
@@ -153,7 +155,16 @@ def oracle_cards():
             seen.add(id(r))
             picked.append((r, partners[len(picked) % len(partners)]))
         cards += picked
-    return cards, unnamed
+    # fix round 5 P8 (review 4 mutant m5): cards whose Max Value carries a DIFFERENT format from Current Value, so a
+    # max printed through the current format is caught; every 8th card's Current row with a positive row of another
+    # format on Max (deterministic)
+    others = [r for r in rows if isinstance(r[1], (int, float)) and 0 < r[1] < 1e300]
+    cross = []
+    for i, (c, _) in enumerate(cards[::8]):
+        pool = [p for p in others if p[2] != c[2] and p[4].strip() and p[4] != c[4]]
+        if pool:
+            cross.append((c, pool[(7 * i) % len(pool)]))
+    return cards + cross, unnamed
 
 
 def main():
@@ -173,7 +184,7 @@ def main():
         for mode in PAGES:
             page, errs = open_page(browser, bundle, mode)
             for c, m in cards:
-                page.evaluate(MOUNT, config(c[1], m[1], c[2], None))
+                page.evaluate(MOUNT, config(c[1], m[1], c[2], None, fmt_max=m[2]))
                 r = page.evaluate(READ)
                 ec, em = c[4], m[4]  # the formatter's own text: equal to the reference, or a named class (checked above)
                 pair = f'{ec} / {em}'
