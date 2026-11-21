@@ -1387,6 +1387,11 @@
     }
    ],
    "release_note": "Changed: Number formats from the model now print as Power BI prints them (exponents, sections, quoted literals, standard format strings such as N2 and P1)."
+  },
+  "selection-dims-like-power-bi": {
+   "reason": "Fix round 5 P6 (owner 2026-11-21: 'follow same actions as power bi visuals do'; review 4 L5). Selection now behaves as in Power BI's own visuals, after Microsoft's sample bar chart (github.com/microsoft/PowerBI-visuals-sampleBarChart, src/barChart.ts): a left click on empty space or a padding strip clears the selection (the certified release kept it); while a selection exists the selected rows draw at full strength and the others at opacity 0.4 (the sample's transparentOpacity), raised in 0.05 steps where a dimmed row's text would read under 3:1; Ctrl or Shift click adds a row, a plain click on the only selected row clears; the dimming follows the selection manager on every update and when a report restores a selection. Colours themselves never change. High contrast draws no opacity: the selected rows carry an inset bar in the system foreground colour. With no selection nothing is drawn differently, so no legacy fixture moves (none is rendered with a selection).",
+   "test": "tests/selection_cases.py S1-S5: list, grid, LED list x Light, Dark, high contrast x both pages: S1 empty space and each padding strip clear (context menu there still opens, no identity); S2 one selected row full, the others dimmed, none dimmed once cleared; S3 an update with a selection equals a fresh mount restoring it, and a host-side selection draws the same; S4 Ctrl and Shift add, a second plain click clears; S5 computed colours unchanged and every dimmed text leaf at 3:1 or its own contrast, high contrast by the inset bar. Mutants r6-P6-* in desktop1_mutations.sh.",
+   "release_note": "Changed: Selecting a row now dims the others, as in Power BI's own visuals; clicking empty space clears the selection."
   }
  }
 }

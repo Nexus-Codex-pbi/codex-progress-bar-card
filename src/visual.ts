@@ -179,6 +179,18 @@ export class Visual implements IVisual {
         this.selectionManager.showContextMenu({}, { x: e.clientX, y: e.clientY });
         e.preventDefault();
     };
+    // Fix round 5 P6 (owner 2026-11-21: "follow same actions as power bi visuals do"): selection as Microsoft's own
+    // sample bar chart draws it (github.com/microsoft/PowerBI-visuals-sampleBarChart, src/barChart.ts): a click on
+    // empty space clears the selection; while one exists the selected rows are drawn at opacity 1 and the others
+    // at 0.4 (BarChart.Config solidOpacity / transparentOpacity), here raised where a row's text would read under
+    // 3:1. Each row's identity, text inks and surface, kept for the frame.
+    private rowSelection: Array<{ el: HTMLElement; id: ISelectionId | null; inks: string[]; surface: string }> = [];
+    private selectionShown = false;
+    private readonly onEmptyClick = (e: MouseEvent): void => {
+        if (e.button !== 0) return;
+        void this.selectionManager.clear();
+        this.applySelection([]);
+    };
 
 
     constructor(options: VisualConstructorOptions) {
@@ -205,6 +217,10 @@ export class Visual implements IVisual {
 
         // Context menu on right-click
         this.target.addEventListener("contextmenu", this.onContextMenu);
+        // a left click anywhere a row does not take it (rows stop it) clears the selection, as Power BI's visuals do
+        this.target.addEventListener("click", this.onEmptyClick);
+        // a selection the host restores (a bookmark, another visual) redraws the dimming
+        this.selectionManager.registerOnSelectCallback(() => this.applySelection());
 
         // Create scrollable container
         this.container = document.createElement("div");
@@ -345,6 +361,8 @@ export class Visual implements IVisual {
             // size of a resize. The card keeps the previous frame's fit until resetFit below, so the size read is
             // the one it read before; the accent elements are attached for the read and appended last again below.
             this.releaseRowListeners();
+            this.rowSelection = [];
+            this.selectionShown = false;
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
             this.cornerSignature?.elements.forEach((el) => this.container.appendChild(el));
 
@@ -613,6 +631,8 @@ export class Visual implements IVisual {
             // Desktop round 1: nothing half drawn; a list too long for the card scrolls in ONE registered
             // scroller that ends on a whole row. Content that fits keeps today's DOM exactly.
             this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);
+            // the selection manager's state on every frame (a fresh mount with a restored selection draws the same)
+            this.applySelection();
             if (this.settleAccent(options, signatureParams)) return;
 
             this.events.renderingFinished(options);
@@ -1517,6 +1537,7 @@ export class Visual implements IVisual {
         categoryEl.className = "progress-category";
         categoryEl.textContent = row.category;
         categoryEl.style.color = categoryColor;
+        const inks = [categoryColor];
         categoryEl.style.fontSize = `${catFontSize}px`;
         categoryEl.style.fontFamily = categoryFontFamily;
         categoryEl.style.fontWeight = categoryWeight;
@@ -1689,6 +1710,7 @@ export class Visual implements IVisual {
                     : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex,
                         !objectOverrides?.valuesColor, valuesAuthorSet);
             pv.style.color = pctColor;
+            inks.push(pctColor);
             // Neon: the row's headline readout flares in ITS OWN hue. It is a
             // band-coloured readout — the verdict restated as a number — so it
             // is SEMANTIC (#819 rule 1) and the flare colour never tints it.
@@ -1719,6 +1741,7 @@ export class Visual implements IVisual {
             sub.style.fontStyle = valuesStyle;
             sub.style.textDecoration = valuesDecoration;
             sub.style.color = subValueColor;
+            inks.push(subValueColor);
             sub.style.fontFeatureSettings = TABULAR_NUMS;
             // one formatter for the pair, the tooltip and the accessible name (review 2 finding 2)
             sub.textContent = pairText;
@@ -1737,6 +1760,7 @@ export class Visual implements IVisual {
             labelEl.textContent = row.label;
             labelEl.style.fontSize = `${lblFontSize}px`;
             labelEl.style.color = labelColor;
+            inks.push(labelColor);
             labelEl.style.fontFamily = labelFontFamily;
             labelEl.style.fontWeight = labelWeight;
             labelEl.style.fontStyle = labelStyle;
@@ -1781,14 +1805,12 @@ export class Visual implements IVisual {
             e.stopPropagation();
         });
         this.listenRow(rowEl, "click", (e: MouseEvent) => {
-            if (row.selectionId) {
-                this.selectionManager.select(row.selectionId, e.ctrlKey || e.metaKey);
-            }
+            if (row.selectionId) this.selectRow(row.selectionId, e.ctrlKey || e.metaKey || e.shiftKey);
             e.stopPropagation();
         });
         this.listenRow(rowEl, "keydown", (e: KeyboardEvent) => {
             if (e.key === "Enter" || e.key === " ") {
-                if (row.selectionId) this.selectionManager.select(row.selectionId, e.ctrlKey || e.metaKey);
+                if (row.selectionId) this.selectRow(row.selectionId, e.ctrlKey || e.metaKey || e.shiftKey);
             } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                 const rect = rowEl.getBoundingClientRect();
                 this.selectionManager.showContextMenu(row.selectionId || {}, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
@@ -1799,7 +1821,61 @@ export class Visual implements IVisual {
             e.stopPropagation();
         });
 
+        this.rowSelection.push({ el: rowEl, id: row.selectionId, inks, surface: rowSurfaceHex });
         return rowEl;
+    }
+
+    /** Fix round 5 P6: Ctrl, Shift (or Cmd) adds a row to the selection; a plain click selects only that row, and
+     *  on the only selected row clears the selection. */
+    private selectRow(id: ISelectionId, multi: boolean): void {
+        const ids = (this.selectionManager.getSelectionIds() || []) as ISelectionId[];
+        if (!multi && ids.length === 1 && ids[0]?.equals?.(id)) {
+            void this.selectionManager.clear();
+            this.applySelection([]);
+            return;
+        }
+        void this.selectionManager.select(id, multi).then((now) => this.applySelection(now as ISelectionId[]));
+    }
+
+    /** Fix round 5 P6: the dimming for a selection (the selection manager's own when none is passed). With no
+     *  selection nothing is written, so an unselected card is exactly as before. High contrast draws no opacity
+     *  (it would break the system contrast): the selected rows carry an inset bar in the system foreground. */
+    private applySelection(ids?: ISelectionId[]): void {
+        if (this.destroyed) return;
+        const sel = (ids ?? this.selectionManager.getSelectionIds() ?? []) as ISelectionId[];
+        const active = sel.length > 0;
+        if (!active && !this.selectionShown) return;
+        this.selectionShown = active;
+        const cue = this.isHighContrast ? this.colorPalette.foreground.value : null;
+        const memo = new Map<string, number>();
+        for (const r of this.rowSelection) {
+            const selected = active && !!r.id && sel.some((s) => !!s && r.id.equals(s));
+            if (!active || selected) r.el.style.removeProperty("opacity");
+            if (cue) {
+                if (selected) r.el.style.boxShadow = `inset 4px 0 0 0 ${cue}`;
+                else r.el.style.removeProperty("box-shadow");
+                continue;
+            }
+            if (!active || selected) continue;
+            const key = `${r.surface}|${r.inks.join("|")}`;
+            let a = memo.get(key);
+            if (a === undefined) memo.set(key, a = this.dimOpacity(r.inks, r.surface));
+            r.el.style.opacity = String(a);
+        }
+    }
+
+    /** Microsoft's 0.4, raised in 0.05 steps until every text ink on the row reads at 3:1 or more against the row
+     *  surface it sits on, both seen through the opacity over the card (an ink already under 3:1 keeps its own
+     *  contrast). The colours themselves are never changed. */
+    private dimOpacity(inks: string[], surface: string): number {
+        const behind = this.themeBaseHex;
+        for (let step = 8; step < 20; step++) {
+            const a = step / 20;
+            const seen = (hex: string): string => compositeOver(hex, (1 - a) * 100, behind);
+            const back = seen(surface);
+            if (inks.every((ink) => contrastRatio(seen(ink), back) >= Math.min(3, contrastRatio(ink, surface)))) return a;
+        }
+        return 1;
     }
 
     private listenRow<K extends keyof HTMLElementEventMap>(
@@ -2107,6 +2183,7 @@ export class Visual implements IVisual {
         this.lastUpdateOptions = null;
         this.releaseRowListeners();
         this.target?.removeEventListener("contextmenu", this.onContextMenu);
+        this.target?.removeEventListener("click", this.onEmptyClick);
         this.lastPctByCategory.clear();
         this.fixedColorHelper = null;
         this.valuesColorHelper = null;

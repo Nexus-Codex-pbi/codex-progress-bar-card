@@ -88,11 +88,26 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
             return builder;
         };
         const keysOf = id => Array.isArray(id) ? id.map(x => x && x.getKey ? x.getKey() : null) : [id && id.getKey ? id.getKey() : null];
+        // Fix round 5 P6: the selection manager keeps its state as Power BI's does: select replaces the selection, or with
+        // multi toggles each id in or out; clear empties it; select resolves with the ids now selected; getSelectionIds
+        // reads them. config.selected (category indices) is a selection the host restores at mount (a bookmark), and
+        // PBC.hostSelect sets one from the host side and calls the visual's registerOnSelectCallback.
+        let selected = (config.selected || []).map(i => makeIdentity(i, null));
+        let onSelect = null;
+        const has = (list, id) => list.some(x => x.getKey() === id.getKey());
         const selection = {
-            select: (id, multi) => { receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi }); return Promise.resolve([]); },
-            clear: () => { receipts.clearCalls++; return Promise.resolve([]); }, getSelectionIds: () => [],
+            select: (id, multi) => {
+                receipts.selectCalls.push({ keys: keysOf(id), isArray: Array.isArray(id), multi: !!multi });
+                const ids = (Array.isArray(id) ? id : [id]).filter(x => x && x.getKey);
+                if (multi) for (const x of ids) selected = has(selected, x) ? selected.filter(s => s.getKey() !== x.getKey()) : selected.concat([x]);
+                else selected = ids.slice();
+                return Promise.resolve(selected.slice());
+            },
+            clear: () => { receipts.clearCalls++; selected = []; return Promise.resolve([]); },
+            getSelectionIds: () => selected.slice(),
             showContextMenu: (id) => { receipts.contextMenus.push({ keys: id && id.getKey ? [id.getKey()] : [], empty: !(id && id.getKey) }); return Promise.resolve(); },
-            registerOnSelectCallback: () => {}, hasSelection: () => false,
+            registerOnSelectCallback: (cb) => { onSelect = cb; }, hasSelection: () => selected.length > 0,
+            hostSelect: (indices) => { selected = indices.map(i => makeIdentity(i, null)); if (onSelect) onSelect(selected.slice()); },
         };
         const hc = !!config.highContrast;
         const page = config.pageBackground || '#ffffff';
@@ -108,7 +123,7 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
             },
             locale: 'en-US', allowInteractions: true,
             createSelectionIdBuilder: makeBuilder,
-            createSelectionManager: () => selection,
+            createSelectionManager: () => selection, __selection: selection,
             // The mock localisation returns config.strings[key] (render.py loads the real resjson), else the key.
             createLocalizationManager: () => ({ getDisplayName: key => (config.strings && config.strings[key] !== undefined) ? config.strings[key] : key }),
             tooltipService: {
@@ -149,7 +164,7 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
 
     const instances = {};
 
-    // config: {width, height, pageBackground, highContrast, objects, rows, constantIdentity, segment, strings}
+    // config: {width, height, pageBackground, highContrast, objects, rows, constantIdentity, segment, strings, selected}
     function mountVisual(config, hostId = 'host') {
         let root = document.getElementById(hostId);
         if (!root) {
@@ -219,5 +234,8 @@ const PBC_HARNESS_SENTINEL = "PBC_HARNESS_SENTINEL_4e7a";
         return { found, cards, error };
     }
 
-    window.PBC = { buildDataView, mountVisual, updateVisual, settle, formattingDescriptors, instances, decode, sentinel: PBC_HARNESS_SENTINEL };
+    // Fix round 5 P6: a selection made on the host side (another visual, a bookmark), by category index.
+    function hostSelect(hostId, indices) { instances[hostId].host.__selection.hostSelect(indices); }
+
+    window.PBC = { buildDataView, mountVisual, updateVisual, settle, formattingDescriptors, instances, decode, hostSelect, sentinel: PBC_HARNESS_SENTINEL };
 })();

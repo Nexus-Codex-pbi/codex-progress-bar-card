@@ -60,6 +60,10 @@ literals inside attribute values are rounded to 2 decimal places. Nothing is rem
   an identity whose key is `cat:<index>`; `withMeasure` gives `measure:<queryName>`. `config.constantIdentity`
   makes every identity the same key, for the negative control only.
 * `selectCalls` records `{keys, isArray, multi}` so grouped (array) selection is visible.
+* The selection manager keeps state (fix round 5): `select` replaces the selection, or with `multi` toggles each id;
+  `clear` empties it; `select` resolves with the ids now selected; `getSelectionIds` reads them. `config.selected`
+  (category indices) is a selection the host restores at mount; `PBC.hostSelect(hostId, indices)` sets one from the
+  host side and calls the visual's `registerOnSelectCallback`.
 * Rows may carry `category2` (a second grouping column) and `current2` (a second Current column).
 * `fixtures.json` encodes `undefined`, `Infinity`, `NaN`, `MAX_VALUE`, `false` and `true` as tagged strings
   (`@@undef`, `@@Inf`, `@@NaN`, `@@MAX`, `@@false`, `@@true`).
@@ -251,3 +255,17 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   the blank-text check in `fieldText` (measured: removing it keeps READING F3 at 42/42): every consumer of
   `row.label` tests it for truth, so an empty label and a null one draw the same. F1 also fails a value line drawn
   with no text (`r5-F1-empty-sub-line` survived until that check was added).
+
+## Fix round 5: selection as Power BI's own visuals (`tests/selection_cases.py`)
+
+Owner ruling 2026-11-21: "follow same actions as power bi visuals do". The reference is Microsoft's sample bar chart
+(github.com/microsoft/PowerBI-visuals-sampleBarChart, `src/barChart.ts`): a bar click selects (Ctrl keeps the others),
+a click on the background clears, and while a selection exists the selected bars draw at opacity 1 (`solidOpacity`)
+and the others at 0.4 (`transparentOpacity`). Here: a left click on empty space or a padding strip calls
+`selectionManager.clear()` (the context menu there still opens with no identity); Ctrl or Shift click adds a row; a
+plain click on the only selected row clears; unselected rows take opacity 0.4, raised in 0.05 steps where any text
+ink on the row would read under 3:1 against its row surface (both seen through the opacity over the card; an ink
+already under 3:1 keeps its own contrast). Colours are never changed. High contrast draws no opacity: the selected
+rows carry `box-shadow: inset 4px 0 0 0 <system foreground>`. The dimming is re-read from the selection manager on
+every update and from `registerOnSelectCallback`, so an update equals a fresh mount that restores the selection. With
+no selection nothing is written. Registered class `selection-dims-like-power-bi`; mutants `r6-P6-*`.

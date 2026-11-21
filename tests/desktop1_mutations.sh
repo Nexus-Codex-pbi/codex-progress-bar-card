@@ -187,6 +187,22 @@ mutate r6-P1-client-extra-off $V 'clientExtra = exact ? rowsWrap.clientHeight - 
 mutate r6-P1-led-strip-middle-only $V 'if (!outside(blocks[0]) && !outside(blocks[blocks.length - 1])) continue;' 'if (!outside(blocks[1])) continue;' 'S5 LED' $SB standards/led-hc-list/110x420/pad16/title-off/hc,quirks/led-hc-grid/110x420/pad8/title-on/hc
 # P5: the corner accent styled again after the fit
 mutate r6-P5-accent-not-settled $V 'if (this.settleAccent(options, signatureParams)) return;' 'if (false && this.settleAccent(options, signatureParams)) return;' 'differing: ' python3 "$HERE/accent_resize.py"
+# P6: selection as Power BI's own visuals
+mutate r6-P6-empty-click-ignored $V '        if (e.button !== 0) return;
+        void this.selectionManager.clear();' '        if (e.button !== 0 || e.button === 0) return;
+        void this.selectionManager.clear();' 'MISS S1 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-no-dimming $V 'r.el.style.opacity = String(a);' 'void a;' 'MISS S2 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-host-selection-ignored $V 'this.selectionManager.registerOnSelectCallback(() => this.applySelection());' 'this.selectionManager.registerOnSelectCallback(() => undefined);' 'MISS S3 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-update-forgets-selection $V '            // the selection manager'"'"'s state on every frame (a fresh mount with a restored selection draws the same)
+            this.applySelection();' '            void 0;' 'MISS S3 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-no-toggle-off $V 'if (!multi && ids.length === 1 && ids[0]?.equals?.(id)) {' 'if (!multi && ids.length === 99) {' 'MISS S4 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-shift-not-multi $V 'if (row.selectionId) this.selectRow(row.selectionId, e.ctrlKey || e.metaKey || e.shiftKey);
+            e.stopPropagation();' 'if (row.selectionId) this.selectRow(row.selectionId, e.ctrlKey || e.metaKey);
+            e.stopPropagation();' 'MISS S4 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-contrast-not-raised $V 'if (inks.every((ink) => contrastRatio(seen(ink), back) >= Math.min(3, contrastRatio(ink, surface)))) return a;' 'return a;' 'MISS S5 ' python3 "$HERE/selection_cases.py"
+mutate r6-P6-hc-opacity $V '            if (cue) {
+                if (selected)' '            if (cue && !cue) {
+                if (selected)' 'MISS S5 ' python3 "$HERE/selection_cases.py"
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
