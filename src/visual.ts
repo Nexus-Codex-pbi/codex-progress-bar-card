@@ -172,6 +172,8 @@ export class Visual implements IVisual {
 
     private lastUpdateOptions: VisualUpdateOptions | null = null;
     private destroyed = false;
+    /** Fix round 5 P5: true while settleAccent draws a frame a second time. */
+    private accentPass = false;
     private rowListeners: Array<() => void> = [];
     private readonly onContextMenu = (e: MouseEvent): void => {
         this.selectionManager.showContextMenu({}, { x: e.clientX, y: e.clientY });
@@ -349,7 +351,7 @@ export class Visual implements IVisual {
             // Corner-bracket re-tint each update (created once in the constructor).
             // The signature is an ACCENT: under Neon it takes the flare colour
             // (scope "flare") and the card's glow budget.
-            applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, {
+            const signatureParams = {
                 autoHex: this.offMark(neonColorFor("#00d9ff", codex), [paletteBg]),
                 // F3 colour audit: a Custom Color the author set (Auto Color off) is painted as set under Neon
                 // too; the flare replaces only the visual's own auto colour
@@ -360,7 +362,8 @@ export class Visual implements IVisual {
                 mirror: true,
                 glowMix: hc.active ? 0 : codex.neon ? codex.glow : (theme === "dark" ? 55 : 0),
                 muted: false,
-            });
+            };
+            applyCardSignature(this.cornerSignature, this.formattingSettings.cardSignature, signatureParams);
 
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
             this.ledStrips = [];
@@ -610,11 +613,42 @@ export class Visual implements IVisual {
             // Desktop round 1: nothing half drawn; a list too long for the card scrolls in ONE registered
             // scroller that ends on a whole row. Content that fits keeps today's DOM exactly.
             this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);
+            if (this.settleAccent(options, signatureParams)) return;
 
             this.events.renderingFinished(options);
         } catch (e) {
             this.events.renderingFailed(options, String(e));
         }
+    }
+
+    /** Fix round 5 P5: the accent is styled before this frame's fit, against the card as the previous frame left
+     *  it, so after an in-place resize its arm had the previous card's size (120x80 to 1280x720: 36 px where a
+     *  fresh mount draws 52). It is styled again against the fitted card; where that changes it, the frame is
+     *  drawn once more (the host hears of one render), so the fit also keeps clear of the accent as drawn. A fresh
+     *  mount reaches the same state through the licence check's second update. True when that second pass drew it. */
+    private settleAccent(options: VisualUpdateOptions, params: Parameters<typeof applyCardSignature>[2]): boolean {
+        const sig = this.cornerSignature;
+        if (!sig || this.accentPass) return false;
+        const before = sig.elements.map((el) => el.outerHTML).join("");
+        applyCardSignature(sig, this.formattingSettings.cardSignature, params);
+        if (sig.elements.map((el) => el.outerHTML).join("") === before) return false;
+        const events = this.events;
+        let failure: string | null = null;
+        this.events = {
+            renderingStarted: () => undefined,
+            renderingFinished: () => undefined,
+            renderingFailed: (_o: VisualUpdateOptions, reason?: string) => { failure = reason ?? "render failed"; },
+        } as unknown as IVisualEventService;
+        this.accentPass = true;
+        try {
+            this.update(options);
+        } finally {
+            this.accentPass = false;
+            this.events = events;
+        }
+        if (failure !== null) events.renderingFailed(options, failure);
+        else events.renderingFinished(options);
+        return true;
     }
 
     /** The corner signature's painted strokes in page px: its arms (glass tube), its bar (flat bar) or the

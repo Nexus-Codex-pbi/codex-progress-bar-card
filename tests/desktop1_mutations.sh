@@ -40,7 +40,7 @@ PY
   fi
   local out rc; out=$("$@" 2>&1); rc=$?
   git checkout -- "$file"
-  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:|READING F[123]|SIGNATURE NEON)' | head -2 | paste -sd' ' - | cut -c1-200)
+  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|ACCENT RESIZE|SELECTION |AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:|READING F[123]|SIGNATURE NEON)' | head -2 | paste -sd' ' - | cut -c1-200)
   if echo "$out" | grep -q 'Traceback\|matched no case'; then
     echo "$out" | grep -A2 'Traceback\|matched no case' | tail -3
     echo "MUTATION $name: check crashed -> HARNESS ERROR"; harness=$((harness + 1))
@@ -185,6 +185,8 @@ mutate r6-P1-measure-first-line $V 'const line = lines.length ? lines[lines.leng
 mutate r6-P1-whole-any-line $V 'return lo < lines.length && lines[lo].top < end + 1;' 'return lo < lines.length;' 'S2 |S3 ' $SB standards/grid --quick
 mutate r6-P1-client-extra-off $V 'clientExtra = exact ? rowsWrap.clientHeight - room : 0;' 'clientExtra = exact ? rowsWrap.clientHeight - room + 1 : 0;' 'S2 |S3 ' $SB standards/grid --quick
 mutate r6-P1-led-strip-middle-only $V 'if (!outside(blocks[0]) && !outside(blocks[blocks.length - 1])) continue;' 'if (!outside(blocks[1])) continue;' 'S5 LED' $SB standards/led-hc-list/110x420/pad16/title-off/hc,quirks/led-hc-grid/110x420/pad8/title-on/hc
+# P5: the corner accent styled again after the fit
+mutate r6-P5-accent-not-settled $V 'if (this.settleAccent(options, signatureParams)) return;' 'if (false && this.settleAccent(options, signatureParams)) return;' 'differing: ' python3 "$HERE/accent_resize.py"
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
