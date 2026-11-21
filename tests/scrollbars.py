@@ -9,7 +9,8 @@ here; this gate launches WITHOUT it (classic 15 px scrollbars, measured below) a
       uses overflow:scroll, EXCEPT the one registered intentional list scroller ([data-pbc-scroller]).
   S2  the registered scroller never scrolls sideways; it scrolls only when its rows exceed it; at scrollTop 0,
       at every row snap and at the end, every row is either wholly visible or wholly hidden (a whole number of
-      rows); it and its scrollbar paint inside the card's padding box and clear the corner signature.
+      rows); it and its scrollbar paint inside the card's padding box and clear the corner signature. (Fix round 5)
+      the end of the scroll lands within 1 px of a row's top.
   S3  nothing is half drawn: every row (.progress-row) and every text leaf inside the card is wholly inside or
       wholly outside each clipping ancestor vertically (an ellipsis cuts text horizontally on purpose).
   S4  the title never breaks mid-word (whole-word wrapping is fine); a word too wide is shortened with an ellipsis that keeps the full text as its
@@ -177,6 +178,16 @@ CHECK_JS = r"""(args) => {
         const seen = Math.min(b.bottom, visBottom) - Math.max(b.top, visTop);
         if (seen > tol && seen < b.height - tol) { cuts++; if (cuts <= 3) problems.push(`S2 at scrollTop ${reg.scrollTop}: row "${r.textContent.slice(0, 18)}" ${seen.toFixed(1)}/${b.height.toFixed(1)}px visible`); }
       }
+    }
+    // fix round 5 P8b: the end of the scroll lands on a row boundary (the fit picks the whole-line height for this;
+    // a height that keeps the gap after the last whole line leaves the window ending a gap short of a row top, which
+    // the cut check above cannot see because no row is cut)
+    if (oy > 0 && rows.length) {
+      reg.scrollTop = reg.scrollHeight;
+      const end = reg.scrollTop, base = rows[0].offsetTop;
+      let near = Infinity;
+      for (const r of rows) { const d = Math.abs(r.offsetTop - base - end); if (d < Math.abs(near)) near = r.offsetTop - base - end; }
+      if (Math.abs(near) > 1) problems.push(`S2 scroll end ${end}px is ${near.toFixed(1)}px from the nearest row top (not on a row boundary)`);
     }
     reg.scrollTop = top0;
     if (card) {

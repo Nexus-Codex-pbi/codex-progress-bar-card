@@ -183,9 +183,12 @@ mutate r5-F3-label-format-bypassed $V 'const text = formatModelNumber(value, for
 mutate r5-colour-flare-over-custom $V 'flareHex: this.formattingSettings.cardSignature.autoColor.value
                     ? this.offFlare(flareHexFor(codex), paletteBg) : undefined,' 'flareHex: this.offFlare(flareHexFor(codex), paletteBg),' 'MISS (quirks|standards) neon/' python3 "$HERE/signature_neon.py"
 # P1: the fit's row grouping, the whole-line search and the LED strip check
-mutate r6-P1-measure-first-line $V 'const line = lines.length ? lines[lines.length - 1] : undefined;' 'const line = lines.length ? lines[0] : undefined;' 'S2 |S3 |S4 ' $SB standards/grid --quick
+# P1 mutants left out as equivalent (fix round 5, measured): r6-P1-measure-first-line (a row matched against the first
+# line, not the last: after the pass every row has one height, so the extra lines repeat an existing top and bottom and
+# every chosen height is the same; DOM identical to head on legacy + fixtures, 1100/1100) and r6-P1-client-extra-off
+# (clientExtra + 1: no candidate height reads as whole, so the last candidate is kept, which is the one head keeps;
+# 1100/1100 identical). r6-P1-whole-any-line is caught by the S2 scroll-end rule added in fix round 5.
 mutate r6-P1-whole-any-line $V 'return lo < lines.length && lines[lo].top < end + 1;' 'return lo < lines.length;' 'S2 |S3 ' $SB standards/grid --quick
-mutate r6-P1-client-extra-off $V 'clientExtra = exact ? rowsWrap.clientHeight - room : 0;' 'clientExtra = exact ? rowsWrap.clientHeight - room + 1 : 0;' 'S2 |S3 ' $SB standards/grid --quick
 mutate r6-P1-led-strip-middle-only $V 'if (!outside(blocks[0]) && !outside(blocks[blocks.length - 1])) continue;' 'if (!outside(blocks[1])) continue;' 'S5 LED' $SB standards/led-hc-list/110x420/pad16/title-off/hc,quirks/led-hc-grid/110x420/pad8/title-on/hc
 # P5: the corner accent styled again after the fit
 mutate r6-P5-accent-not-settled $V 'if (this.settleAccent(options, signatureParams)) return;' 'if (false && this.settleAccent(options, signatureParams)) return;' 'differing: ' python3 "$HERE/accent_resize.py"
