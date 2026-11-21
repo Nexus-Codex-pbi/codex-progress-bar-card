@@ -1017,6 +1017,376 @@
     "extreme__light__wide"
    ],
    "release_note": "Changed: a number longer than 16 significant digits now shows the same digits as Power BI's built-in visuals."
+  },
+  "certified-format-parity-with-power-bi": {
+   "reason": "Fix round 5 P2 (owner rule 2026-11-19, 'yes match': number formats print what Power BI prints, even where that changes certified output). The shared formatter (src/shared/numberFormat.ts) now reads a format string from the data model the way Power BI's own formatting library (powerbi-visuals-utils-formattingutils 6.1.2) reads it, so a value prints the same text on this card as in a table beside it, on the row, in the tooltip and in the accessible name. The certified 1.0.0.16 release printed many such formats as a plain grouped number. What changed, by part: exponents (0.00E+00: 1,234.57 now 1.23E+03); sections (0.0\" gain\";0.0\" loss\";\"flat\": 1,234.6 now 1234.6 gain); quoted literals (\"$\"#,0.00: \"$\"1,234.57 now $1,234.57; \"Qty: \"#,0 now Qty: 1,235); interior literals (00-00: 1,235 now 12-35); zero padding (00000: 1,235 now 01235); standard format strings G, F, N, C, P, D, X, E (N2: 1,235 now 1,234.57; P1: 1,235 now 123,456.8 %; C: $1,234.57); scaling with and without a literal (#,0.0,\"K\": 1,234.6 now 1,234.6,K, as Power BI prints it); optional digits (# and #.## print nothing for zero, which the card shows as an absent reading, class f1-absent-reading); no format string at 1e15 and above (1,234,567,890,123,456 now 1.235E+15). Two named exceptions keep the shared formatter's deliberate differences from the library (no-format-trimmed: at most four significant digits in exponent notation with no format string). Separators that came or went are class grouping-follows-pattern and digits past 16 significant digits are class s-largest-number-reads-as-power-bi; this class is every other change.",
+   "test": "tests/legacy_parity.py format_table_attribution: main 685abea's formatter vs head's over 'table' (review 4's format x value grid plus padding, interior literal, scaling and standard strings): every changed text is attributed by attribute_text to grouping-follows-pattern (separators only), s-largest-number-reads-as-power-bi (digits past 16 significant only) or one part of this class by its format's shape (format_subclass); unexplained 0. Every entry in 'examples' is re-derived (main prints 'before', head prints 'now') and 'now' equals 'powerBi' (the text Microsoft's library printed, recorded by review 4's nfref.cjs run) except the 'named_exceptions'. legacy_text_attribution: every text item that differs head vs main in the 70 legacy renders is attributed to a class; unexplained 0. tests/format_parity.py O: the recorded oracle rows.",
+   "table": {
+    "formats": [
+     null,
+     "0",
+     "0.0",
+     "#,0",
+     "#,0.00",
+     "0.0%",
+     "#,0.0%",
+     "0.00E+00",
+     "#,0.0,\"K\"",
+     "#,0,,\"M\"",
+     "#,0.0,,\"M\"",
+     "\"$\"#,0.00",
+     "\\$#,0.00",
+     "0.0\" kg\"",
+     "0.0\" gain\";0.0\" loss\";\"flat\"",
+     "#,0;(#,0)",
+     "0;;",
+     "0;-0;",
+     "0.0;-0.0; ",
+     "\"Qty: \"#,0",
+     "G",
+     "F1",
+     "N2",
+     "C",
+     "P1",
+     "D",
+     "X",
+     "#",
+     "#.##",
+     "0.00E+00;\"neg\"",
+     "$#,0.00;($#,0.00);\"-\"",
+     "00000",
+     "0000.00",
+     "00-00",
+     "\"part \"00-00",
+     "#,0.0,",
+     "0.0,\"K\"",
+     "N0",
+     "F2",
+     "P0",
+     "C0",
+     "E2",
+     "D6"
+    ],
+    "values": [
+     0.00125,
+     1234.5678,
+     1234567890,
+     1234567890123456,
+     98765432109876543210,
+     -1234.5678,
+     0,
+     42,
+     5000,
+     1000
+    ]
+   },
+   "examples": {
+    "no-format-general": [
+     {
+      "format": null,
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456",
+      "now": "1.235E+15",
+      "powerBi": "1.234567890123456E+15"
+     },
+     {
+      "format": null,
+      "value": 98765432109876543210,
+      "before": "98,765,432,109,876,540,000",
+      "now": "9.877E+19",
+      "powerBi": "9.876543210987654E+19"
+     }
+    ],
+    "exponents": [
+     {
+      "format": "0.00E+00",
+      "value": 0.00125,
+      "before": "0.00",
+      "now": "1.25E-03",
+      "powerBi": "1.25E-03"
+     },
+     {
+      "format": "0.00E+00",
+      "value": 1234.5678,
+      "before": "1,234.57",
+      "now": "1.23E+03",
+      "powerBi": "1.23E+03"
+     },
+     {
+      "format": "0.00E+00",
+      "value": 1234567890,
+      "before": "1,234,567,890.00",
+      "now": "1.23E+09",
+      "powerBi": "1.23E+09"
+     },
+     {
+      "format": "0.00E+00",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456.00",
+      "now": "1.23E+15",
+      "powerBi": "1.23E+15"
+     }
+    ],
+    "scaling-with-a-literal": [
+     {
+      "format": "#,0.0,\"K\"",
+      "value": 0.00125,
+      "before": "0.0",
+      "now": "0.0,K",
+      "powerBi": "0.0,K"
+     },
+     {
+      "format": "#,0.0,\"K\"",
+      "value": 1234.5678,
+      "before": "1,234.6",
+      "now": "1,234.6,K",
+      "powerBi": "1,234.6,K"
+     },
+     {
+      "format": "#,0.0,\"K\"",
+      "value": 1234567890,
+      "before": "1,234,567,890.0",
+      "now": "1,234,567,890.0,K",
+      "powerBi": "1,234,567,890.0,K"
+     },
+     {
+      "format": "#,0.0,\"K\"",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456.0",
+      "now": "1,234,567,890,123,456.0,K",
+      "powerBi": "1,234,567,890,123,456.0,K"
+     }
+    ],
+    "quoted-literals": [
+     {
+      "format": "\"$\"#,0.00",
+      "value": 0.00125,
+      "before": "\"$\"0.00",
+      "now": "$0.00",
+      "powerBi": "$0.00"
+     },
+     {
+      "format": "\"$\"#,0.00",
+      "value": 1234.5678,
+      "before": "\"$\"1,234.57",
+      "now": "$1,234.57",
+      "powerBi": "$1,234.57"
+     },
+     {
+      "format": "\"$\"#,0.00",
+      "value": 1234567890,
+      "before": "\"$\"1,234,567,890.00",
+      "now": "$1,234,567,890.00",
+      "powerBi": "$1,234,567,890.00"
+     },
+     {
+      "format": "\"$\"#,0.00",
+      "value": 1234567890123456,
+      "before": "\"$\"1,234,567,890,123,456.00",
+      "now": "$1,234,567,890,123,456.00",
+      "powerBi": "$1,234,567,890,123,456.00"
+     }
+    ],
+    "sections": [
+     {
+      "format": "0.0\" gain\";0.0\" loss\";\"flat\"",
+      "value": 0.00125,
+      "before": "0.0",
+      "now": "0.0 gain",
+      "powerBi": "0.0 gain"
+     },
+     {
+      "format": "0.0\" gain\";0.0\" loss\";\"flat\"",
+      "value": 1234.5678,
+      "before": "1,234.6",
+      "now": "1234.6 gain",
+      "powerBi": "1234.6 gain"
+     },
+     {
+      "format": "0.0\" gain\";0.0\" loss\";\"flat\"",
+      "value": 1234567890,
+      "before": "1,234,567,890.0",
+      "now": "1234567890.0 gain",
+      "powerBi": "1234567890.0 gain"
+     },
+     {
+      "format": "0.0\" gain\";0.0\" loss\";\"flat\"",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456.0",
+      "now": "1234567890123456.0 gain",
+      "powerBi": "1234567890123456.0 gain"
+     }
+    ],
+    "standard-format-strings": [
+     {
+      "format": "G",
+      "value": 0.00125,
+      "before": "0",
+      "now": "0.00125",
+      "powerBi": "0.00125"
+     },
+     {
+      "format": "G",
+      "value": 1234.5678,
+      "before": "1,235",
+      "now": "1234.5678",
+      "powerBi": "1234.5678"
+     },
+     {
+      "format": "G",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456",
+      "now": "1.234567890123456E+15",
+      "powerBi": "1.234567890123456E+15"
+     },
+     {
+      "format": "G",
+      "value": 98765432109876543210,
+      "before": "98,765,432,109,876,540,000",
+      "now": "9.876543210987654E+19",
+      "powerBi": "9.876543210987654E+19"
+     }
+    ],
+    "optional-digits": [
+     {
+      "format": "#",
+      "value": 0.00125,
+      "before": "0",
+      "now": "",
+      "powerBi": ""
+     },
+     {
+      "format": "#",
+      "value": 0,
+      "before": "0",
+      "now": "",
+      "powerBi": ""
+     },
+     {
+      "format": "#.##",
+      "value": 0.00125,
+      "before": "0",
+      "now": "",
+      "powerBi": ""
+     },
+     {
+      "format": "#.##",
+      "value": 0,
+      "before": "0",
+      "now": "",
+      "powerBi": ""
+     }
+    ],
+    "zero-padding": [
+     {
+      "format": "00000",
+      "value": 0.00125,
+      "before": "0",
+      "now": "00000",
+      "powerBi": "00000"
+     },
+     {
+      "format": "00000",
+      "value": 1234.5678,
+      "before": "1,235",
+      "now": "01235",
+      "powerBi": "01235"
+     },
+     {
+      "format": "00000",
+      "value": -1234.5678,
+      "before": "-1,235",
+      "now": "-01235",
+      "powerBi": "-01235"
+     },
+     {
+      "format": "00000",
+      "value": 0,
+      "before": "0",
+      "now": "00000",
+      "powerBi": "00000"
+     }
+    ],
+    "interior-literals": [
+     {
+      "format": "00-00",
+      "value": 0.00125,
+      "before": "0",
+      "now": "00-00",
+      "powerBi": "00-00"
+     },
+     {
+      "format": "00-00",
+      "value": 1234.5678,
+      "before": "1,235",
+      "now": "12-35",
+      "powerBi": "12-35"
+     },
+     {
+      "format": "00-00",
+      "value": 1234567890,
+      "before": "1,234,567,890",
+      "now": "12345678-90",
+      "powerBi": "12345678-90"
+     },
+     {
+      "format": "00-00",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456",
+      "now": "12345678901234-56",
+      "powerBi": "12345678901234-56"
+     }
+    ],
+    "scaling": [
+     {
+      "format": "#,0.0,",
+      "value": 0.00125,
+      "before": "0.0",
+      "now": "0.0,",
+      "powerBi": "0.0,"
+     },
+     {
+      "format": "#,0.0,",
+      "value": 1234.5678,
+      "before": "1,234.6",
+      "now": "1,234.6,",
+      "powerBi": "1,234.6,"
+     },
+     {
+      "format": "#,0.0,",
+      "value": 1234567890,
+      "before": "1,234,567,890.0",
+      "now": "1,234,567,890.0,",
+      "powerBi": "1,234,567,890.0,"
+     },
+     {
+      "format": "#,0.0,",
+      "value": 1234567890123456,
+      "before": "1,234,567,890,123,456.0",
+      "now": "1,234,567,890,123,456.0,",
+      "powerBi": "1,234,567,890,123,456.0,"
+     }
+    ]
+   },
+   "named_exceptions": [
+    {
+     "format": null,
+     "value": 1234567890123456,
+     "before": "1,234,567,890,123,456",
+     "now": "1.235E+15",
+     "powerBi": "1.234567890123456E+15",
+     "shared_class": "no-format-trimmed"
+    },
+    {
+     "format": null,
+     "value": 98765432109876543210,
+     "before": "98,765,432,109,876,540,000",
+     "now": "9.877E+19",
+     "powerBi": "9.876543210987654E+19",
+     "shared_class": "no-format-trimmed"
+    }
+   ],
+   "release_note": "Changed: Number formats from the model now print as Power BI prints them (exponents, sections, quoted literals, standard format strings such as N2 and P1)."
   }
  }
 }

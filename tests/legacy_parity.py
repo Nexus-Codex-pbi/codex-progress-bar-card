@@ -25,8 +25,11 @@ registered delta no longer differs (a stale registration hides nothing, so it fa
 """
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -79,6 +82,151 @@ def class_holds(cls, head_dom, main_dom):
                 and empty_text(head_dom) in ('Add Max Value field to display progress bars.', 'Add Current Value field to display progress bars.',
                                              'Add Max Value', 'Add Current Value'))
     return False
+
+
+# fix round 5 P2: class certified-format-parity-with-power-bi. Every format text that changed from main is attributed
+# to one class by its mechanical test, over review 4's format x value table (registered with the class) and over the
+# text of the 70 legacy renders; anything left over is unexplained and fails.
+FORMAT_CLASS = 'certified-format-parity-with-power-bi'
+MAIN_REF = '685abea'
+LONG_DIGITS = re.compile(r'\d{17,}')
+
+
+def format_subclass(f):
+    """The part of the format-parity class a format string belongs to, by its shape (None: not a format change)."""
+    if f is None or f == '':
+        return 'no-format-general'
+    if re.fullmatch(r'[GgFfNnCcPpDdXxEe]\d*', f):
+        return 'standard-format-strings'
+    if re.search(r'[Ee][+-]', f):
+        return 'exponents'
+    first = f.split(';')[0]
+    if re.search(r'0,+("|$)', first):
+        return 'scaling-with-a-literal' if '"' in first else 'scaling'
+    if ';' in f:
+        return 'sections'
+    if '"' in f or '\\' in f:
+        return 'quoted-literals'
+    if re.search(r'0-0', f):
+        return 'interior-literals'
+    if re.fullmatch(r'0{2,}(\.0+)?', f):
+        return 'zero-padding'
+    if re.fullmatch(r'[#.,]+', f):
+        return 'optional-digits'
+    return None
+
+
+def digits_only(now, before):
+    """Class s-largest-number-reads-as-power-bi: the two differ only inside digit runs past 16 significant digits."""
+    a, b = grouping.strip_sep(now), grouping.strip_sep(before)
+    mask = lambda s: LONG_DIGITS.sub(lambda m: f'<{len(m.group(0))} digits>', s)  # noqa: E731
+    return a != b and mask(a) == mask(b) and bool(LONG_DIGITS.search(a))
+
+
+def attribute_text(now, before, f=None):
+    """The class a changed format text belongs to, or None."""
+    if grouping.strip_sep(now) == grouping.strip_sep(before):
+        return 'grouping-follows-pattern'
+    if digits_only(now, before):
+        return 's-largest-number-reads-as-power-bi'
+    sub = format_subclass(f)
+    return f'{FORMAT_CLASS}/{sub}' if sub else None
+
+
+def run_formatter(pairs, src=None):
+    env = dict(os.environ)
+    if src:
+        env['PBC_NF_SRC'] = str(src)
+    out = subprocess.run(['node', str(HERE / 'format_oracle.cjs'), 'eval'], input=json.dumps(pairs), capture_output=True,
+                         text=True, env=env, check=True)
+    return json.loads(out.stdout)
+
+
+def format_table_attribution(cls):
+    """Main's formatter vs head's over the class table: every changed text attributed; the class examples re-derived."""
+    table = cls['table']
+    pairs = [[v, f] for f in table['formats'] for v in table['values']]
+    with tempfile.TemporaryDirectory() as tmp:
+        main_src = Path(tmp) / 'numberFormat.ts'
+        main_src.write_bytes(subprocess.run(['git', '-C', str(HERE.parent), 'show', f'{MAIN_REF}:src/shared/numberFormat.ts'],
+                                            capture_output=True, check=True).stdout)
+        before = run_formatter(pairs, main_src)
+        examples = [(sub, ex) for sub, xs in cls['examples'].items() for ex in xs]
+        ex_pairs = [[ex['value'], ex['format']] for _, ex in examples]
+        ex_before = run_formatter(ex_pairs, main_src)
+    now = run_formatter(pairs)
+    ex_now = run_formatter(ex_pairs)
+    by, unexplained = {}, []
+    for (v, f), a, b in zip(pairs, now, before):
+        if a == b:
+            continue
+        c = attribute_text(a, b, f)
+        if c and c.startswith(FORMAT_CLASS) and c.split('/')[1] not in cls['examples']:
+            c = None
+        by[c or 'unexplained'] = by.get(c or 'unexplained', 0) + 1
+        if not c:
+            unexplained.append((f, v, b, a))
+    exceptions = {(e['format'], json.dumps(e['value'])): e for e in cls['named_exceptions']}
+    bad = []
+    for (sub, ex), a, b in zip(examples, ex_now, ex_before):
+        exc = exceptions.get((ex['format'], json.dumps(ex['value'])))
+        want_bi = exc['now'] if exc else ex['powerBi']
+        if a != ex['now'] or b != ex['before'] or a != want_bi or attribute_text(a, b, ex['format']) != f'{FORMAT_CLASS}/{sub}':
+            bad.append((sub, ex, {'now': a, 'before': b}))
+    changed = sum(by.values())
+    print(f'PARITY format texts (class table {len(table["formats"])} formats x {len(table["values"])} values, main {MAIN_REF} vs head '
+          f'formatter): {changed} of {len(pairs)} texts changed; by class {json.dumps(dict(sorted(by.items())))}; '
+          f'unexplained {len(unexplained)}; class examples {len(examples) - len(bad)}/{len(examples)} re-derived '
+          f'({len(exceptions)} named exceptions)')
+    for u in unexplained[:10]:
+        print('  UNEXPLAINED FORMAT TEXT', u)
+    for b in bad[:10]:
+        print('  EXAMPLE NOT RE-DERIVED', b)
+    return bool(unexplained or bad)
+
+
+def text_items(dom):
+    """Every text node and aria-label / title value of a serialised DOM, in document order."""
+    items = []
+    for line in dom.splitlines():
+        s = line.strip()
+        if s.startswith('"') and s.endswith('"'):
+            items.append(s[1:-1])
+        else:
+            items += [v for _, v in grouping.TEXT_ATTR.findall(s)]
+    return items
+
+
+def legacy_text_attribution(mode, out, diff_names, registered, classes):
+    """Head vs main over the legacy renders that differ: every changed text item attributed to a class."""
+    by, unexplained = {}, []
+    for name in diff_names:
+        a = text_items((out / mode / 'head' / 'dom' / f'{name}.txt').read_text())
+        b = text_items((out / mode / 'main' / 'dom' / f'{name}.txt').read_text())
+        reg_cls = registered.get(name, {}).get('class')
+        if reg_cls == 'review2-missing-role-text':
+            # the setup message is registered text; its class test (class_holds) ran above
+            by[reg_cls] = by.get(reg_cls, 0) + sum(1 for x, y in zip(a, b) if x != y) + abs(len(a) - len(b))
+            continue
+        if len(a) != len(b):
+            unexplained.append((name, f'{len(a)} text items vs {len(b)}'))
+            continue
+        for x, y in zip(a, b):
+            if x == y:
+                continue
+            c = attribute_text(x, y)
+            if c == 's-largest-number-reads-as-power-bi' and name not in classes[c].get('cases', []):
+                c = None
+            by[c or 'unexplained'] = by.get(c or 'unexplained', 0) + 1
+            if not c:
+                unexplained.append((name, y[:80], x[:80]))
+    print(f'PARITY {mode} legacy texts: {sum(by.values())} text items differ head vs main in {len(diff_names)} differing renders; '
+          f'by class {json.dumps(dict(sorted(by.items())))}; unexplained {len(unexplained)}')
+    for u in unexplained[:10]:
+        print('  UNEXPLAINED TEXT', u)
+    return bool(unexplained)
+
+
 PAGES = {'quirks': '<html><head></head><body style="margin:0"></body></html>',
          'standards': '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"></body></html>'}
 
@@ -113,6 +261,8 @@ def main():
     fixtures = render.load_fixtures()
     cases = render.case_matrix(render.BASELINE_FIXTURES)
     status = 0
+    if format_table_attribution(registered_classes[FORMAT_CLASS]):
+        status = 1
     results = {}
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
@@ -204,6 +354,8 @@ def main():
         for u in unexplained:
             print('  UNEXPLAINED', u)
         if unexplained:
+            status = 1
+        if legacy_text_attribution(mode, out, [n for n, _ in verdicts['head'][1]], registered, registered_classes):
             status = 1
         # the registered item 6 class: head with no unit saved vs main (which appended " kg")
         item6 = [name for name, *_ in cases if results[(mode, 'head-nounit')][name].get('domSha256') != results[(mode, 'main')][name].get('domSha256')
