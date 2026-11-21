@@ -52,10 +52,10 @@ z.extractall(sys.argv[2])
 PY
   RES=$(ls "$PKG"/unzipped/resources/*.pbiviz.json 2>/dev/null | head -1)
   [ -n "$RES" ] || bad "no resources/*.pbiviz.json in the package"
-  for must in '"contentPadding"' 'ContentPadding_Card' 'ContentPadding_Top' 'ContentPadding_Left' '"keepReportColours"' '"show"' getAvailableServicePlans notifyLicenseRequired data-pbc-scroller; do
+  for must in '"contentPadding"' 'ContentPadding_Card' 'ContentPadding_Top' 'ContentPadding_Left' '"show"' getAvailableServicePlans notifyLicenseRequired data-pbc-scroller; do
     n=$(grep -o -- "$must" "$RES" | wc -l); [ "$n" -ge 1 ] && say "present: $must ($n occurrences)" || bad "missing from package: $must"
   done
-  for mustnot in displayMode abcSettings pbc-abc Abc_ renderAbc PBC_HARNESS_SENTINEL_4e7a padding_tests fxbg_cases scrollbars.py pbcSerialize fixtures.json pct_contrast legacy_parity; do
+  for mustnot in keepReportColours displayMode abcSettings pbc-abc Abc_ renderAbc PBC_HARNESS_SENTINEL_4e7a padding_tests fxbg_cases scrollbars.py pbcSerialize fixtures.json pct_contrast legacy_parity; do
     n=$(grep -rlF -- "$mustnot" "$PKG/unzipped" | wc -l)
     [ "$n" -eq 0 ] && say "absent: $mustnot (files containing it: 0)" || bad "found in package: $mustnot ($n files)"
   done

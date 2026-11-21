@@ -5,7 +5,7 @@ written explicitly at the defaults, and (fxbg round) with Codex Theme forced to 
 getFormattingModel() JSON. The intended differences are removed before comparing; nothing else may differ:
   * the new Content padding card (contentPadding-card);
   * Background > Show Background (background.show, the Background card's top-level toggle);
-  * Codex Theme > Keep report colours (codexTheme.keepReportColours, a slice shown only when a mode is forced).
+  (Fix round 5 P4 removed Codex Theme > Keep report colours again: the Codex Theme card must equal main's.)
 Each removal is reported ("PANE delta", "PANE fxbg") so the exclusions are shown to take away exactly those
 and no other.
   * Desktop round 2 item 6: Value Unit's default value and placeholder ("kg"/"kg" on main, ""/"No unit" here), set
@@ -36,7 +36,7 @@ MODEL_JS = """() => {
     .map(c => ({ uid: c.uid, slices: c.groups.flatMap(g => g.slices.map(s => s.control.properties.descriptor.objectName + '.' + s.control.properties.descriptor.propertyName)) }));
   if (!window.PANE_KEEP_DISPLAY) m.cards = (m.cards || []).filter(c => !['contentPadding-card'].includes(c.uid));
   // fxbg round: the two added properties, wherever they appear (top-level toggle, slice, revert-to-default list).
-  const added = [['background', 'show'], ['codexTheme', 'keepReportColours']];
+  const added = [['background', 'show']];
   const isAdded = d => !!d && added.some(([o, p]) => d.objectName === o && d.propertyName === p);
   const fx = [];
   for (const c of (m.cards || [])) {
@@ -194,7 +194,7 @@ def main():
         browser = runner.chromium.launch(executable_path=render.CHROME, headless=True, args=['--no-sandbox'])
         same, total, diffs, sha, delta, fxdelta, unitdelta, (rowfx_full, rowfx_main, rowfx_kinds) = compare(browser)
         browser.close()
-    print(f'PANE: {same}/{total} formatting models identical to main {sha[:7]} (Content padding card, background.show, codexTheme.keepReportColours excluded; Value Unit default normalised)')
+    print(f'PANE: {same}/{total} formatting models identical to main {sha[:7]} (Content padding card and background.show excluded; Value Unit default normalised)')
     for (extra, missing, removed), keys in sorted(delta.items(), key=lambda kv: -len(kv[1])):
         excluded = ['%s(%d: %s)' % (u, len(s), ','.join(x.split('.')[1] for x in s)) for u, s in removed]
         print(f'PANE delta: {len(keys)}/{total} models: cards only here {list(extra)}, only on main {list(missing)}; excluded {excluded}')

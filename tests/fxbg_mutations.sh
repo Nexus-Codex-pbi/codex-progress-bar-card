@@ -7,8 +7,8 @@
 # The SYNTAX probe runs first: a TypeScript-only syntax error (a parameter with no type after its colon) must fail
 # the build and be scored HARNESS ERROR; if it builds, the runner itself is unsound and the script exits 2.
 # Equivalent mutants left out on purpose (each measured or argued in the round's report):
-#   keepsReportColours without its `!== "auto"` test: in Automatic forcedInk/forcedChrome already return an explicit
-#   colour as set, so nothing can differ. fillOff without `&& !this.isHighContrast`: every high-contrast paint path
+#   (fix round 5 P4: Keep report colours is removed; MK1/MK2 now drop the owner rule's author-set test, MK3 keeps an
+#   untouched default under a forced mode.) fillOff without `&& !this.isHighContrast`: every high-contrast paint path
 #   tests isHighContrast before fillOff; MB5 instead lets the toggle override the high-contrast backing.
 # Each file is restored with `git checkout -- <file>`; src must be clean before and after.
 #   bash tests/fxbg_mutations.sh                     prints FXBG_MUTATIONS_EXIT 0 when every mutation was caught
@@ -30,7 +30,7 @@ V=src/visual.ts
 MUTATIONS=$(sed 's/ @@ /\x1f/g' <<'EOF'
 MK1-guardInk-ignores-keep @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { void authorSet; return forcedInk(userHex, modeDefaultHex, codex, isDefault); @@ K01
 MK2-guardChrome-ignores-keep @@ src/visual.ts @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { void authorSet; return forcedChrome(userHex, modeTokenHex, codex, isDefault); @@ K02
-MK3-keep-overrides-untouched-defaults @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { if (this.formattingSettings.codexTheme.keepsReportColours()) return userHex; @@ K01
+MK3-untouched-default-kept-in-forced-mode @@ src/visual.ts @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { @@ private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string { if (isDefault) return userHex; @@ K01
 MK4-title-loses-high-contrast @@ src/visual.ts @@ titleEl.style.color = this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle; @@ titleEl.style.color = adaptiveTitle; @@ K01
 MK5-pct-skips-keep @@ src/visual.ts @@ : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ : forcedInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ K01
 MB1-off-still-paints-fill @@ src/visual.ts @@ : fillOff ? "transparent" : toRgba(bgHex, bgTransparencyPct); @@ : toRgba(bgHex, bgTransparencyPct); @@ G01

@@ -1779,21 +1779,21 @@ export class Visual implements IVisual {
         this.rowListeners.splice(0).forEach(remove => remove());
     }
 
-    /** Keep report colours (suite roll 261116-fxb): the shared forcedInk guard, unless Codex Theme > Keep report
-     *  colours is on under a forced mode; then an explicitly set colour (static swatch or conditional-formatting
-     *  rule result, hex or colour name: the two arrive on the same field) is painted as set. An untouched default
-     *  still takes the mode's ink. Callers keep high contrast ahead of this. */
+    /** The shared forcedInk guard, except that an explicitly set colour (static swatch or conditional-formatting rule
+     *  result, hex or colour name: the two arrive on the same field) is painted as set; an untouched default still
+     *  takes the mode's ink. Callers keep high contrast ahead of this. (Fix round 5 P4, owner 2026-11-21: the Keep
+     *  report colours toggle is removed; the owner rule below already keeps every set colour, so it had nothing to do.) */
     private guardInk(userHex: string, modeDefaultHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string {
-        // Review 2 finding 6 (owner rule): an author-set colour survives a forced mode whatever Keep report colours
-        // says; the mode supplies only colours left at default. Automatic already paints it (forcedInk).
-        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
+        // Review 2 finding 6 (owner rule): an author-set colour survives a forced mode; the mode supplies only colours
+        // left at default. Automatic already paints it (forcedInk). `isDefault` is the caller's reading for forcedInk.
+        if (authorSet) return userHex;
         return forcedInk(userHex, modeDefaultHex, codex, isDefault);
     }
 
-    /** The same opt-in through the chrome guard (forcedChrome): a set Track Colour is kept verbatim, exactly as
+    /** The same rule through the chrome guard (forcedChrome): a set Track Colour is kept verbatim, exactly as
      *  Automatic paints it. */
     private guardChrome(userHex: string, modeTokenHex: string, codex: ResolvedCodexTheme, isDefault: boolean, authorSet = false): string {
-        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
+        if (authorSet) return userHex;
         return forcedChrome(userHex, modeTokenHex, codex, isDefault);
     }
 

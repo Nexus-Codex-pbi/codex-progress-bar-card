@@ -1,7 +1,7 @@
 // P2: capabilities.json against main. Roles count, mappings deep-equal, objects only added (here: contentPadding), every
-// pre-existing object deep-equal once the declared added PROPERTIES are taken out (fxbg round: background.show and
-// codexTheme.keepReportColours, each checked against its literal and its position), every non-objects top-level key
-// deep-equal; then ajv against the installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
+// pre-existing object deep-equal once the declared added PROPERTIES are taken out (fxbg round: background.show,
+// checked against its literal and its position; fix round 5 P4 removed codexTheme.keepReportColours again, so the
+// Codex Theme object must equal main's exactly), every non-objects top-level key deep-equal; then ajv against the installed API schema. Usage: node tests/schema_check.cjs [baseRef=main]
 const { execSync } = require('child_process');
 const path = require('path');
 const assert = require('assert');
@@ -13,7 +13,6 @@ const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catc
 // Declared added properties: [object, property, literal, the property it must follow (null = first)].
 const ADDED_PROPS = [
     ['background', 'show', { displayName: 'Show Background', description: 'Turn off only when the report theme background matches the page', type: { bool: true } }, null],
-    ['codexTheme', 'keepReportColours', { displayName: 'Keep report colours', description: 'In Dark, Light and Neon modes, keep every colour set in this report (including conditional formatting) instead of replacing low-contrast ones', type: { bool: true } }, 'surfaceTransparency'],
 ];
 const propFindings = [];
 const afterObjects = JSON.parse(JSON.stringify(after.objects));

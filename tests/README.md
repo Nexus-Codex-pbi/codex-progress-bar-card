@@ -84,10 +84,16 @@ missing, NaN, text, booleans and null mean "not set" (today's default for that s
 `pane_check.py` excludes only `contentPadding-card` and prints a `PANE delta` line naming every card
 present here and absent on main, so the exclusion is shown to remove exactly that card.
 
-## Keep report colours / Show Background (`codexTheme.keepReportColours`, `background.show`)
+## Show Background (`background.show`); Keep report colours removed
 
-Both default to today (keep off, background shown); `fxbg_identity.py` and `control.sh` hold that. Keep on: under a
-forced mode every explicit colour (swatch or fx rule result) is painted verbatim through `guardInk`/`guardChrome`.
+Keep report colours (`codexTheme.keepReportColours`) was removed in fix round 5 (owner ruling 2026-11-21: it was added
+in this work, 5b50cfc, never shipped and is not part of the design; an explicit colour is drawn verbatim outside high
+contrast under the owner rule, so it needs no toggle). The Codex Theme card is again the certified six: mode,
+surfaceTransparency, neon, neonColor, neonScope, glowStrength. A report that saved the property still loads: the
+suites that set it (`control.sh` fxdefaults / fxbogus, `fxbg_cases.py`, `fx_rows.py`, `theme_cases.py`,
+`signature_neon.py`) now read it as an unknown saved property and expect what keep off draws. Background shown is the
+default (today); `fxbg_identity.py` and `control.sh` hold that. Under a forced mode every explicit colour (swatch or fx
+rule result) is painted verbatim through `guardInk`/`guardChrome`.
 Background off (never under high contrast): the container paints transparent and inks resolve as Automatic against
 the host page; default marks and chrome are held at 3:1 / 1.3:1 by `src/markContrast.ts` (fill off only). The mock
 host's `paletteForeground` and `--extra` (render.py) let the cases set the page ink and a segment.

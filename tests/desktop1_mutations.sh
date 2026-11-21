@@ -135,8 +135,8 @@ mutate r3-f5-pane-unwired $V '                slice.altConstantSelector = undefi
 mutate r3-f6-authorset-false $V 'return !!saved && !!value;' 'return false && !!saved && !!value;' 'FAIL A .*/(title|track|category|label|values-pair)/' $FX --only A
 mutate r3-f6-background-replaced $V 'if (codex.mode !== "auto" && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'if (false && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'FAIL A .*/background/' $FX --only A
 mutate r3-f6-background-invisible $V 'const pct = savedPct ? bgTransparencyPct : codex.transparencyPct;' 'const pct = savedPct ? bgTransparencyPct : bgTransparencyPct;' 'FAIL A .*/background-unsaved-transparency/' $FX --only A
-mutate r3-f6-defaults-raw $V '        if (authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
-        return forcedInk(' '        if (true || authorSet || (!isDefault && this.formattingSettings.codexTheme.keepsReportColours())) return userHex;
+mutate r3-f6-defaults-raw $V '        if (authorSet) return userHex;
+        return forcedInk(' '        if (true || authorSet) return userHex;
         return forcedInk(' 'DIFFERS D ' $FX --only D
 # finding 8: retired in review 3 (r3-f8-no-hold, r3-f8-always-compact): the tick hold is withdrawn; r4-ticks-cost-row below
 # finding 7: the registered corrections go stale when the fix is undone (and nothing else may differ)
