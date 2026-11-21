@@ -338,6 +338,14 @@ export class Visual implements IVisual {
             // repointing it at the Codex surface is all they need.
             this.themeBaseHex = visibleSurfaceHex;
 
+            // The previous frame's rows go before the accent is styled (fix round 5 P1): it reads the card's
+            // inner size, and with thousands of rows still attached that read laid them all out again at the new
+            // size of a resize. The card keeps the previous frame's fit until resetFit below, so the size read is
+            // the one it read before; the accent elements are attached for the read and appended last again below.
+            this.releaseRowListeners();
+            while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
+            this.cornerSignature?.elements.forEach((el) => this.container.appendChild(el));
+
             // Corner-bracket re-tint each update (created once in the constructor).
             // The signature is an ACCENT: under Neon it takes the flare colour
             // (scope "flare") and the card's glow budget.
@@ -354,7 +362,6 @@ export class Visual implements IVisual {
                 muted: false,
             });
 
-            this.releaseRowListeners();
             while (this.container.firstChild) this.container.removeChild(this.container.firstChild);
             this.ledStrips = [];
             this.axisShed = false;
@@ -715,7 +722,9 @@ export class Visual implements IVisual {
                 const r = b.getBoundingClientRect();
                 return r.left < box.left - 0.01 * k || r.right > box.right + 0.01 * k;
             };
-            if (!blocks.some(outside)) continue;
+            // the blocks run left to right in one flex row, so only the first and the last can be outside the track
+            // (fix round 5 P1: was every block of every strip, read one by one)
+            if (!outside(blocks[0]) && !outside(blocks[blocks.length - 1])) continue;
             const ringed = blocks.filter((b) => b.style.borderStyle && b.style.borderStyle !== "none");
             const inks = ringed.map((b) => b.style.borderColor);
             ringed.forEach((b) => b.style.removeProperty("border"));
@@ -741,8 +750,10 @@ export class Visual implements IVisual {
             for (const r of rows) {
                 const b = r.getBoundingClientRect();
                 const top = (b.top - origin) / ratio, bottom = (b.bottom - origin) / ratio;
-                const line = lines.find(l => Math.abs(l.top - top) < 1);
-                if (line) line.bottom = Math.max(line.bottom, bottom);
+                // rows are in document order, so a row can share only the line begun last (fix round 5 P1: a search
+                // of every line was O(n^2) where every row is its own line, list and LED)
+                const line = lines.length ? lines[lines.length - 1] : undefined;
+                if (line && Math.abs(line.top - top) < 1) line.bottom = Math.max(line.bottom, bottom);
                 else lines.push({ top, bottom });
             }
             return lines.sort((a, b) => a.top - b.top);
@@ -818,11 +829,18 @@ export class Visual implements IVisual {
             rowsWrap.style.overflowY = "scroll";
             rowsWrap.style.removeProperty("height");
             rowsWrap.style.removeProperty("margin-right");
-            for (const r of rows) r.style.removeProperty("height");
+            for (const r of rows) {
+                r.style.removeProperty("height");
+                r.style.removeProperty("scroll-snap-align");
+            }
             room = avail - keepClear();
             // one row height for the whole list (the tallest, in whole px): the window then holds a whole
-            // number of rows at every row the scroll can snap to, not only at the top
-            const h = Math.max(...rows.map((r) => Math.ceil(r.getBoundingClientRect().height / ratio() - 0.01)));
+            // number of rows at every row the scroll can snap to, not only at the top. Every row rect is read
+            // in one pass before any style write (fix round 5 P1), then each row's height is written; its snap
+            // point is written at the end (below)
+            const k0 = ratio();
+            let h = 0;
+            for (const r of rows) h = Math.max(h, Math.ceil(r.getBoundingClientRect().height / k0 - 0.01));
             for (const r of rows) {
                 r.style.boxSizing = "border-box";
                 r.style.height = `${h}px`;
@@ -840,27 +858,53 @@ export class Visual implements IVisual {
         let k = 1;
         while (k < lines.length && lines[k].bottom <= room + 0.01) k++;
         const candidates = [k < lines.length ? lines[k].top : lines[k - 1].bottom, lines[k - 1].bottom].filter(h => h <= room + 0.01);
-        rowsWrap.style.scrollSnapType = "y mandatory";
-        for (const r of rows) r.style.scrollSnapAlign = "start";
-        const whole = (): boolean => {
-            const end = rowsWrap.scrollHeight - rowsWrap.clientHeight;
-            return lines.some(l => Math.abs(l.top - end) < 1);
+        const tries = candidates.length ? candidates : [lines[0].bottom];
+        // fix round 5 P1: while a line lies below the k-th, the list overflows at every height tried, so its scrollbar
+        // stays and no row moves: the scroll end at a height is the content height (read once, now, at the layout
+        // measure() just made) less the window's client height, which for a whole-px height is that height plus what
+        // the box adds or takes (read once, at room). Whole-px heights at scale 1 only; anything else is laid out and
+        // read at each height as before.
+        const exact = k < lines.length && ratio() === 1 && Number.isInteger(room) && room >= 1 && tries.every((h) => Number.isInteger(h));
+        const contentHeight = exact ? rowsWrap.scrollHeight : 0, clientExtra = exact ? rowsWrap.clientHeight - room : 0;
+        const whole = (h: number): boolean => {
+            const end = exact ? contentHeight - (h + clientExtra) : rowsWrap.scrollHeight - rowsWrap.clientHeight;
+            // lines are sorted by top, so the first line whose top passes end - 1 is the only one that can be
+            // within 1 px of the end (fix round 5 P1: binary search, was a scan of every line per candidate)
+            let lo = 0, hi = lines.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (lines[mid].top <= end - 1) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo < lines.length && lines[lo].top < end + 1;
         };
-        for (const h of candidates.length ? candidates : [lines[0].bottom]) {
+        let set = tries[0];
+        for (const h of tries) {
             rowsWrap.style.height = `${h}px`;
-            if (whole()) break;
+            set = h;
+            if (whole(h)) break;
         }
+        // both known before the gridlines are sized (fix round 5 P1): the gridlines never reach past the rows, so
+        // neither number changes; on the arithmetic path above they are not read at all, so the list is not laid
+        // out again here only to read them
+        const scrollHeight = exact ? contentHeight : rowsWrap.scrollHeight;
+        const holdsAll = scrollHeight <= (exact ? set + clientExtra : rowsWrap.clientHeight);
         if (gridlines) {
             gridlines.style.removeProperty("bottom");
-            gridlines.style.height = `${rowsWrap.scrollHeight}px`;
+            gridlines.style.height = `${scrollHeight}px`;
         }
         // item 5: a window that holds every row has nothing to scroll; it keeps its whole-row height but is no
         // longer the registered scroller (no registration, no snapping, nothing that could paint a track)
-        if (rowsWrap.scrollHeight <= rowsWrap.clientHeight) {
+        if (holdsAll) {
             rowsWrap.removeAttribute("data-pbc-scroller");
             rowsWrap.style.overflowY = "hidden";
-            rowsWrap.style.removeProperty("scroll-snap-type");
-            for (const r of rows) r.style.removeProperty("scroll-snap-align");
+        } else {
+            // the snap points and snapping are written last (fix round 5 P1): a row with a snap point made every
+            // later layout re-measure each row's snap area (measured at 30000 rows: about 11 s per layout, three
+            // layouts), and a window that holds every row never needs them. Each row's style attribute ends in the
+            // same order as before (box-sizing, height, scroll-snap-align).
+            for (const r of rows) r.style.scrollSnapAlign = "start";
+            rowsWrap.style.scrollSnapType = "y mandatory";
         }
     }
 

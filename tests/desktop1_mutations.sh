@@ -59,11 +59,13 @@ mutate i0-no-contentPadding capabilities.json '"contentPadding": {' '"contentPad
 mutate i1-no-fit $V 'this.fitProgress(rowsWrap, gridlines, [captionEl, axisEl, headerEl]);' 'void rowsWrap;' 'S3 "Standby Node' $SB standards/grid/588x617/pad16/title-on
 # item 2: the registered scroller
 mutate i2-height-not-whole $V 'rowsWrap.style.height = `${h}px`;
-            if (whole()) break;' 'rowsWrap.style.height = `${avail}px`;
+            set = h;
+            if (whole(h)) break;' 'rowsWrap.style.height = `${avail}px`;
+            set = avail;
             break;' 'S2 at scrollTop' $SB standards/tall-list/400x300/pad16/title-on,standards/grid/400x300/pad16/title-on
 mutate i2-fractional-rows $V 'r.style.height = `${h}px`;' 'void h;' 'S2 at scrollTop|S3 ' $SB standards/grid --quick
 mutate i2-strip-over-bracket $V 'room = avail - keepClear();' 'room = avail; void keepClear;' 'S2 scrollbar overlaps' $SB standards/tall-list/300x200/pad0,standards/grid/300x200/pad0
-mutate i2-short-gridlines $V 'gridlines.style.height = `${rowsWrap.scrollHeight}px`;' 'void 0;' 'S2 overlay' $SB standards/tall-list/588x617/pad16/title-on
+mutate i2-short-gridlines $V 'gridlines.style.height = `${scrollHeight}px`;' 'void 0;' 'S2 overlay' $SB standards/tall-list/588x617/pad16/title-on
 mutate i2-scroller-always-paints-track $V 'rowsWrap.style.overflowY = "auto";
             rowsWrap.style.height' 'rowsWrap.style.overflowY = "scroll";
             rowsWrap.style.height' 'S2 scroller uses overflow:scroll' $SB standards/tall-list/400x300/pad16/title-on
@@ -178,6 +180,11 @@ mutate r5-F2-infinity-accepted src/utils.ts 'return Number.isFinite(n) ? n : nul
 mutate r5-F3-label-format-bypassed $V 'const text = formatModelNumber(value, format, this.host.locale);' 'const text = format === "never-a-format" ? formatModelNumber(value, format, this.host.locale) : String(value);' 'MISS F3 ' $RC --only F3
 mutate r5-colour-flare-over-custom $V 'flareHex: this.formattingSettings.cardSignature.autoColor.value
                     ? this.offFlare(flareHexFor(codex), paletteBg) : undefined,' 'flareHex: this.offFlare(flareHexFor(codex), paletteBg),' 'MISS (quirks|standards) neon/' python3 "$HERE/signature_neon.py"
+# P1: the fit's row grouping, the whole-line search and the LED strip check
+mutate r6-P1-measure-first-line $V 'const line = lines.length ? lines[lines.length - 1] : undefined;' 'const line = lines.length ? lines[0] : undefined;' 'S2 |S3 |S4 ' $SB standards/grid --quick
+mutate r6-P1-whole-any-line $V 'return lo < lines.length && lines[lo].top < end + 1;' 'return lo < lines.length;' 'S2 |S3 ' $SB standards/grid --quick
+mutate r6-P1-client-extra-off $V 'clientExtra = exact ? rowsWrap.clientHeight - room : 0;' 'clientExtra = exact ? rowsWrap.clientHeight - room + 1 : 0;' 'S2 |S3 ' $SB standards/grid --quick
+mutate r6-P1-led-strip-middle-only $V 'if (!outside(blocks[0]) && !outside(blocks[blocks.length - 1])) continue;' 'if (!outside(blocks[1])) continue;' 'S5 LED' $SB standards/led-hc-list/110x420/pad16/title-off/hc,quirks/led-hc-grid/110x420/pad8/title-on/hc
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
