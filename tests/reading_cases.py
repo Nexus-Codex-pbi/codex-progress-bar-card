@@ -7,7 +7,8 @@
       accessible name and the tooltip; no dangling separator. Arms: value absent / target absent / both / a section
       of spaces / the planted control (both present, which must print the full pair) x prefix set / unit set / both /
       neither x list, grid, LED list, LED grid, compact list (narrow card) x both pages.
-  F2  NaN, Infinity and -Infinity in Current Value, Max Value, Sort Order and Label are treated exactly as a blank
+  F2  NaN, Infinity and -Infinity in Current Value, Max Value, Sort Order, Label and Category (fix round 5) are treated
+      exactly as a blank
       (the DOM equals the same card with that field null) and the strings "NaN" / "Infinity" / an infinity sign
       never reach drawn text, an accessible name or a tooltip. Planted control: a card whose category is the text
       "NaN" must be flagged by the text check (proves the check reads the surfaces).
@@ -139,6 +140,8 @@ def f2(page, lines):
         'max': lambda x: [{'category': 'A', 'current': 30, 'max': x}, {'category': 'B', 'current': 40, 'max': 100}],
         'sortOrder': lambda x: [{'category': 'A', 'current': 30, 'max': 100, 'sortOrder': x}, {'category': 'B', 'current': 40, 'max': 100, 'sortOrder': 1}],
         'label': lambda x: [{'category': 'A', 'current': 30, 'max': 100, 'label': x}, {'category': 'B', 'current': 40, 'max': 100, 'label': 'ok'}],
+        # fix round 5 P7/P8 (review 4 L6, mutant m2): a numeric non-finite category reads as a blank category
+        'category': lambda x: [{'category': x, 'current': 30, 'max': 100}, {'category': 'B', 'current': 40, 'max': 100}],
     }
     for lay in ('list', 'grid', 'led-list'):
         bar, width = LAYOUTS[lay]
@@ -254,7 +257,7 @@ def main():
               f'accessible name and tooltip expected ({len(F1_ARMS)} arms x {len(PREFIX_UNIT)} prefix/unit x {len(LAYOUTS)} layouts x 2 pages)')
     if 'F2' in res:
         a, b, c, d = res['F2']
-        print(f'READING F2: {a}/{b} non-finite cards equal the blank card and print no NaN/Infinity (3 values x 4 fields x 3 layouts x 2 pages); '
+        print(f'READING F2: {a}/{b} non-finite cards equal the blank card and print no NaN/Infinity (3 values x 5 fields x 3 layouts x 2 pages); '
               f'planted text check caught {c}/{d}')
     if 'F3' in res:
         print(f'READING F3: {res["F3"][0]}/{res["F3"][1]} numeric Label / category cards print through the model format '
