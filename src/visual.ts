@@ -75,8 +75,9 @@ const TICK_PCT = (100 / SCALE) * 100; // 83.33%
 const PCT_DISPLAY_LIMIT = 999;
 const QUANTISED_BLOCKS = 24;
 const MIN_TRACK_WIDTH = 80;
-/** Desktop fix round 1: a card showing fewer whole lines than this sheds the list chrome and densifies rows. */
-const SHORT_ROWS = 3;
+/** Desktop fix rounds 1-2: a list showing fewer whole lines than this sheds its chrome and densifies rows, showing at
+ *  most this many (round 2: 4, so the count never falls where the full list shows 3; 760x400 shows 4, unchanged). */
+const SHORT_ROWS = 4;
 
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
@@ -896,23 +897,46 @@ export class Visual implements IVisual {
         // Desktop fix round 1 (owner report 2026-11-23, "320x200 is cramped"): at short heights rows come before
         // chrome. Grid (overflowing only): tiles take their dense form whenever that shows more whole lines, then
         // share the height so the whole lines fill it. List: only a list that overflows AND shows fewer than
-        // SHORT_ROWS whole lines changes (one already showing that many keeps today's DOM): the axis (caption +
-        // ticks) goes first, then the column headers, then the dense rows when they show more lines. The title
-        // still goes only when not one line fits (below).
+        // SHORT_ROWS whole lines changes (one already showing that many keeps today's DOM): see round 2 below. The
+        // title still goes only when not one line fits (below).
         const wholeLines = (): number => lines.filter((l) => l.bottom <= avail + 0.01).length;
         const want = Math.min(lines.length, SHORT_ROWS);
+        let shareRows = false;
         if (this.layoutMode !== "grid" && wholeLines() < want) {
-            for (const e of [axisParts, sheddable.slice(2, 3)]) {
-                const parts = e.filter((p): p is HTMLElement => !!p && p.isConnected && p.style.display !== "none");
-                if (!parts.length || wholeLines() >= want) continue;
-                for (const p of parts) {
-                    if (axisParts.includes(p)) this.axisShed = true;
-                    p.style.display = "none";
-                    if (shed.includes(p)) shed.splice(shed.indexOf(p), 1);
+            // Desktop fix round 2 (rows never fall as the card grows): the list first takes its best count, the
+            // dense rows with the axis and the headers both gone; the headers, then the axis, come back (rows at
+            // their natural height) only where that still shows that count.
+            const visible = (e: (HTMLElement | null)[]): HTMLElement[] => e.filter((p): p is HTMLElement => !!p && p.isConnected && p.style.display !== "none");
+            const heads = visible(sheddable.slice(2, 3)), axis = visible(axisParts);
+            const saved = [...heads, ...axis].map((p): [HTMLElement, string | null] => [p, p.getAttribute("style")]);
+            const restore = (list: Array<[HTMLElement, string | null]>): void => {
+                for (const [e, s] of list) {
+                    if (s === null) e.removeAttribute("style");
+                    else e.setAttribute("style", s);
                 }
-                avail = space();
+            };
+            // every style attribute densify can touch (a row, its first child, that child's last child)
+            const rowStyles: Array<[HTMLElement, string | null]> = [];
+            for (const r of rows) {
+                const g = r.firstElementChild as HTMLElement | null, v = g ? g.lastElementChild as HTMLElement | null : null;
+                for (const e of [r, g, v]) if (e) rowStyles.push([e, e.getAttribute("style")]);
             }
-            if (wholeLines() < want) lines = this.densify(rows, measure, () => avail);
+            const layout = (on: HTMLElement[], dense: boolean): number => {
+                restore(rowStyles);
+                restore(saved);
+                for (const [p] of saved) if (!on.includes(p)) p.style.display = "none";
+                avail = space();
+                lines = dense ? this.densify(rows, measure, () => avail) : measure();
+                return wholeLines();
+            };
+            const best = Math.min(want, layout([], true));
+            const kept = [[...heads, ...axis], heads].find((on) => on.length && layout(on, false) >= best) ?? (layout([], true), []);
+            shareRows = !kept.length;
+            for (const p of [...heads, ...axis]) {
+                if (kept.includes(p)) continue;
+                if (axisParts.includes(p)) this.axisShed = true;
+                if (shed.includes(p)) shed.splice(shed.indexOf(p), 1);
+            }
         }
         while (avail < lines[0].bottom && shed.length) {
             const e = shed.shift() as HTMLElement;
@@ -957,19 +981,34 @@ export class Visual implements IVisual {
             if (shift > 0) rowsWrap.style.marginRight = `${Math.ceil(shift)}px`;
             return Math.ceil(lift);
         };
+        // the tiles (grid) or the dense rows (a short list, round 2) share the height the scroller will have: the space
+        // less what keeps its scrollbar clear of the corner signature (read with the scrollbar on; every style it
+        // touches is removed again)
+        const usable = (): number => {
+            rowsWrap.style.overflowY = "scroll";
+            rowsWrap.style.height = `${Math.max(1, avail)}px`;
+            const lift = keepClear();
+            rowsWrap.style.removeProperty("overflow-y");
+            rowsWrap.style.removeProperty("height");
+            rowsWrap.style.removeProperty("margin-right");
+            return avail - lift;
+        };
         if (this.layoutMode === "grid") {
-            // the tiles share the height the scroller will have: the space less what keeps its scrollbar clear of
-            // the corner signature (read with the scrollbar on; every style it touches is removed again)
-            const usable = (): number => {
-                rowsWrap.style.overflowY = "scroll";
-                rowsWrap.style.height = `${Math.max(1, avail)}px`;
-                const lift = keepClear();
-                rowsWrap.style.removeProperty("overflow-y");
-                rowsWrap.style.removeProperty("height");
-                rowsWrap.style.removeProperty("margin-right");
-                return avail - lift;
-            };
             lines = this.densify(rows, measure, usable);
+        } else if (shareRows) {
+            // round 2: at most SHORT_ROWS whole dense rows, grown to share the height, so the count never runs
+            // above what the full list shows once its chrome comes back (rows never fall as the card grows)
+            const room0 = usable();
+            const gap = lines.length > 1 ? Math.max(0, lines[1].top - lines[0].bottom) : 0;
+            const n = Math.min(want, lines.filter((l) => l.bottom <= room0 + 0.01).length);
+            if (n > 0) {
+                const each = Math.floor((room0 - (n - 1) * gap + 0.01) / n);
+                for (const r of rows) {
+                    r.style.boxSizing = "border-box";
+                    r.style.minHeight = `${each}px`;
+                }
+                lines = measure();
+            }
         }
         let room = avail;
         rowsWrap.setAttribute("data-pbc-scroller", "");
