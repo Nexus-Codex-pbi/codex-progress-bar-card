@@ -37,15 +37,17 @@ const NF = require(file);
 const fmt = (v, f) => { try { return String(NF.formatModelNumber(v, f, 'en-US')); } catch (e) { return 'THROW ' + String(e).slice(0, 80); } };
 
 // expect(v, f) from the shared sweep: the slice between its "the reference" and "the pairs" markers declares the
-// recorded oracle, the format reader and expect(); it needs only fs, path, zlib and the ORACLE path.
+// recorded oracle, the format reader and expect(); it needs only fs, path, zlib and the ORACLE and CURRENCY paths.
+// CURRENCY (numberFormat.sweep.currency.json, the owner's currency rows) is read inside that slice since home 450df653
+// (currency prints 2 decimals, owner rule 2026-11-22); before that the slice needed ORACLE only.
 const sweep = fs.readFileSync(path.join(SHARED_TESTS, 'numberFormat.sweep.cjs'), 'utf8');
 const start = sweep.indexOf('// ---- the reference');
 const end = sweep.indexOf('// ---- the pairs');
 if (start < 0 || end < 0) throw new Error('expect() not found in numberFormat.sweep.cjs');
 // eslint-disable-next-line no-new-func
-const { expect, ms } = new Function('fs', 'path', 'zlib', 'ORACLE', 'process', 'require',
+const { expect, ms } = new Function('fs', 'path', 'zlib', 'ORACLE', 'CURRENCY', 'process', 'require',
     sweep.slice(start, end) + '\nreturn { expect, ms };')(fs, path, zlib, path.join(SHARED_TESTS, 'numberFormat.sweep.oracle.json.gz'),
-    { env: {} }, require);
+    path.join(SHARED_TESTS, 'numberFormat.sweep.currency.json'), { env: {} }, require);
 const toNumber = (v) => (v === '-0' ? -0 : typeof v === 'string' ? Number(v) : v);
 const classOf = (v, f, got) => {
     const want = expect(v, f);
