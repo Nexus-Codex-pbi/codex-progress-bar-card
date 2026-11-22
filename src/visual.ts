@@ -789,6 +789,66 @@ export class Visual implements IVisual {
         }
     }
 
+    /** Desktop fix round 1: the dense row/tile (no Row height floor, grid tiles 4 px top and bottom, a stacked
+     *  row's gaps halved and its percentage and actual / target on one line; fonts and every text unchanged, so
+     *  nothing is cut). Kept only when it shows more whole lines than the natural rows; otherwise every touched
+     *  style attribute is restored byte for byte. In grid the dense tiles then grow back toward their natural
+     *  height so the whole lines share the space (what is left under the last line is under one px per line). */
+    private densify(rows: HTMLElement[], measure: () => { top: number; bottom: number }[], avail: () => number): { top: number; bottom: number }[] {
+        const grid = this.layoutMode === "grid";
+        // grid: whole lines of whole-px tiles, as the scroller lays them out (one height for every tile, rounded up)
+        const tallest = (ls: { top: number; bottom: number }[]): number => Math.max(...ls.map((l) => Math.ceil(l.bottom - l.top - 0.01)));
+        const gapOf = (ls: { top: number; bottom: number }[]): number => ls.length > 1 ? Math.max(0, ls[1].top - ls[0].bottom) : 0;
+        const fits = (ls: { top: number; bottom: number }[]): number => grid
+            ? Math.min(ls.length, Math.max(0, Math.floor((avail() + gapOf(ls) + 0.01) / (tallest(ls) + gapOf(ls)))))
+            : ls.filter((l) => l.bottom <= avail() + 0.01).length;
+        const natural = measure();
+        const before = fits(natural);
+        const touched: Array<[HTMLElement, string | null]> = [];
+        const keep = (e: HTMLElement): void => { touched.push([e, e.getAttribute("style")]); };
+        for (const r of rows) {
+            keep(r);
+            r.style.minHeight = "0px";
+            if (grid) {
+                r.style.paddingTop = "4px";
+                r.style.paddingBottom = "4px";
+            }
+            if (!this.compactRows) continue;
+            const g = r.firstElementChild as HTMLElement | null;
+            if (!g) continue;
+            keep(g);
+            g.style.gap = "4px";
+            const v = g.lastElementChild as HTMLElement | null;
+            if (v && v.childElementCount > 1) {
+                keep(v);
+                v.style.display = "flex";
+                v.style.flexWrap = "wrap";
+                v.style.alignItems = "baseline";
+                v.style.columnGap = "8px";
+            }
+        }
+        let lines = measure();
+        const n = fits(lines);
+        if (n <= before) {
+            for (const [e, s] of touched) {
+                if (s === null) e.removeAttribute("style");
+                else e.setAttribute("style", s);
+            }
+            return natural;
+        }
+        if (grid && n > 0) {
+            const gap = gapOf(lines);
+            const share = Math.floor((avail() - (n - 1) * gap + 0.01) / n);
+            const h = Math.min(tallest(natural), Math.max(tallest(lines), share));
+            for (const r of rows) {
+                r.style.boxSizing = "border-box";
+                r.style.minHeight = `${h}px`;
+            }
+            lines = measure();
+        }
+        return lines;
+    }
+
     private fitRows(rowsWrap: HTMLElement, gridlines: HTMLElement | null, sheddable: (HTMLElement | null)[]): void {
         const c = this.container;
         const title = this.fitTitle();
@@ -874,6 +934,22 @@ export class Visual implements IVisual {
             if (shift > 0) rowsWrap.style.marginRight = `${Math.ceil(shift)}px`;
             return Math.ceil(lift);
         };
+        // Desktop fix round 1 (owner report 2026-11-23, "320x200 is cramped"): an overflowing grid takes its dense
+        // tiles whenever they show more whole lines, then the tiles share the height so the whole lines fill it.
+        if (this.layoutMode === "grid") {
+            // the tiles share the height the scroller will have: the space less what keeps its scrollbar clear of
+            // the corner signature (read with the scrollbar on; every style it touches is removed again)
+            const usable = (): number => {
+                rowsWrap.style.overflowY = "scroll";
+                rowsWrap.style.height = `${Math.max(1, avail)}px`;
+                const lift = keepClear();
+                rowsWrap.style.removeProperty("overflow-y");
+                rowsWrap.style.removeProperty("height");
+                rowsWrap.style.removeProperty("margin-right");
+                return avail - lift;
+            };
+            lines = this.densify(rows, measure, usable);
+        }
         let room = avail;
         rowsWrap.setAttribute("data-pbc-scroller", "");
         rowsWrap.style.overflowX = "hidden";
