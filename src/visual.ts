@@ -75,6 +75,8 @@ const TICK_PCT = (100 / SCALE) * 100; // 83.33%
 const PCT_DISPLAY_LIMIT = 999;
 const QUANTISED_BLOCKS = 24;
 const MIN_TRACK_WIDTH = 80;
+/** Desktop fix round 1: a card showing fewer whole lines than this sheds the list chrome and densifies rows. */
+const SHORT_ROWS = 3;
 
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
@@ -891,6 +893,27 @@ export class Visual implements IVisual {
         const shed = sheddable.filter((e): e is HTMLElement => !!e && e.isConnected);
         if (title) shed.push(title);
         let avail = space();
+        // Desktop fix round 1 (owner report 2026-11-23, "320x200 is cramped"): at short heights rows come before
+        // chrome. Grid (overflowing only): tiles take their dense form whenever that shows more whole lines, then
+        // share the height so the whole lines fill it. List: only a list that overflows AND shows fewer than
+        // SHORT_ROWS whole lines changes (one already showing that many keeps today's DOM): the axis (caption +
+        // ticks) goes first, then the column headers, then the dense rows when they show more lines. The title
+        // still goes only when not one line fits (below).
+        const wholeLines = (): number => lines.filter((l) => l.bottom <= avail + 0.01).length;
+        const want = Math.min(lines.length, SHORT_ROWS);
+        if (this.layoutMode !== "grid" && wholeLines() < want) {
+            for (const e of [axisParts, sheddable.slice(2, 3)]) {
+                const parts = e.filter((p): p is HTMLElement => !!p && p.isConnected && p.style.display !== "none");
+                if (!parts.length || wholeLines() >= want) continue;
+                for (const p of parts) {
+                    if (axisParts.includes(p)) this.axisShed = true;
+                    p.style.display = "none";
+                    if (shed.includes(p)) shed.splice(shed.indexOf(p), 1);
+                }
+                avail = space();
+            }
+            if (wholeLines() < want) lines = this.densify(rows, measure, () => avail);
+        }
         while (avail < lines[0].bottom && shed.length) {
             const e = shed.shift() as HTMLElement;
             if (axisParts.includes(e)) this.axisShed = true;
@@ -934,8 +957,6 @@ export class Visual implements IVisual {
             if (shift > 0) rowsWrap.style.marginRight = `${Math.ceil(shift)}px`;
             return Math.ceil(lift);
         };
-        // Desktop fix round 1 (owner report 2026-11-23, "320x200 is cramped"): an overflowing grid takes its dense
-        // tiles whenever they show more whole lines, then the tiles share the height so the whole lines fill it.
         if (this.layoutMode === "grid") {
             // the tiles share the height the scroller will have: the space less what keeps its scrollbar clear of
             // the corner signature (read with the scrollbar on; every style it touches is removed again)
