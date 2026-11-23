@@ -40,7 +40,7 @@ PY
   fi
   local out rc; out=$("$@" 2>&1); rc=$?
   git checkout -- "$file"
-  local verdict; verdict=$(echo "$out" | grep -E '^(SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|ACCENT RESIZE|SELECTION |AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:|READING F[123]|SIGNATURE NEON)' | head -2 | paste -sd' ' - | cut -c1-200)
+  local verdict; verdict=$(echo "$out" | grep -E '^(DESKTOP3 |SCROLLBARS|PCT CONTRAST|ajv|added objects|schema|UNIT CASES|FORMAT [OUEM]|FXROWS|ACCENT RESIZE|SELECTION |AXIS TICKS|PARITY .*head vs|NONCHART vs main,|LEGACY MATRIX .* head vs main|PANE|COLOUR FORMS|SETUP [GA]|THEME [ABCD]:|READING F[123]|SIGNATURE NEON)' | head -2 | paste -sd' ' - | cut -c1-200)
   if echo "$out" | grep -q 'Traceback\|matched no case'; then
     echo "$out" | grep -A2 'Traceback\|matched no case' | tail -3
     echo "MUTATION $name: check crashed -> HARNESS ERROR"; harness=$((harness + 1))
@@ -215,6 +215,16 @@ mutate r6-m4-neon-accent-fill-off $V 'flareHex: this.formattingSettings.cardSign
                     ? this.offFlare' 'flareHex: (this.formattingSettings.cardSignature.autoColor.value || this.fillOff)
                     ? this.offFlare' 'MISS (quirks|standards) neon/' python3 "$HERE/signature_neon.py"
 mutate r6-m5-max-wired-to-current-format $V 'const max = this.formatReading(row.maxValue, row.maxFormat, true);' 'const max = this.formatReading(row.maxValue, row.currentFormat, true);' 'MISS O ' $FP
+# Desktop round 3 (r7-*, owner report e920983): tests/desktop3_cases.py L1 (4 rows at 320x200 in Segoe UI metrics)
+# and L2 (the short list keeps its rows' own pitch; the next row shows cut)
+D3="python3 $HERE/desktop3_cases.py --only"
+# r7-D3-1 reverts both parts. Measured: the line spacing alone survives (36.4 px rows, 4 x 37 = 148 px in a 149 px
+# window); it is kept as margin for the stand-in's approximation of Segoe UI
+mutate r7-D3-1-dense-row-as-before $V '                r.style.paddingTop = "3px";
+                r.style.paddingBottom = "3px";
+                r.style.lineHeight = "1.2";' '                void 0;' 'L1 FAIL' $D3 L1
+mutate r7-D3-2-rows-share-height $V '        if (shareRows && k < lines.length && room > set) {' '        if (shareRows) for (const r of rows) r.style.height = `${Math.floor(room / Math.min(SHORT_ROWS, lines.length))}px`;
+        if (shareRows && k < lines.length && room > set) {' 'L2 FAIL' $D3 L2
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
