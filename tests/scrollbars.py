@@ -155,6 +155,7 @@ CHECK_JS = r"""(args) => {
     if (scrollsY) problems.push(`S1 ${label(e)}: scrollHeight ${e.scrollHeight} > clientHeight ${e.clientHeight}`);
   }
   const info = { scrollbarW, scroller: null };
+  let cueRow = null;  // the one cut last row allowed as the scroll cue (S2), exempted by S3
   // S2: the registered scroller
   if (reg) {
     const rows = Array.from(reg.querySelectorAll(':scope > .progress-row, :scope > [data-pbc-row]'));
@@ -170,13 +171,22 @@ CHECK_JS = r"""(args) => {
     const positions = new Set([0, reg.scrollHeight - reg.clientHeight]);
     for (const r of rows) positions.add(r.offsetTop - reg.firstElementChild.offsetTop);
     const visTop = rr.top + reg.clientTop * ratio, visBottom = visTop + reg.clientHeight * ratio, tol = 0.5 * ratio;
+    // Desktop round 4 (coordinator ruling desk6, the owner's rule, as Power BI's table): ONE partly cut last row is the
+    // scroll cue: the row just below the last whole row, cut by the window's BOTTOM edge only (its top inside the
+    // window). Any other cut (a second cut row, a row cut at the top edge) stays a failure.
     let cuts = 0;
     for (const p of positions) {
       reg.scrollTop = p;
+      const cut = [];
       for (const r of rows) {
         const b = r.getBoundingClientRect();
         const seen = Math.min(b.bottom, visBottom) - Math.max(b.top, visTop);
-        if (seen > tol && seen < b.height - tol) { cuts++; if (cuts <= 3) problems.push(`S2 at scrollTop ${reg.scrollTop}: row "${r.textContent.slice(0, 18)}" ${seen.toFixed(1)}/${b.height.toFixed(1)}px visible`); }
+        if (seen > tol && seen < b.height - tol) cut.push([r, b, seen]);
+      }
+      const cue = cut.length === 1 && cut[0][1].top >= visTop - tol && cut[0][1].bottom > visBottom + tol ? cut[0][0] : null;
+      for (const [r, b, seen] of cut) {
+        if (r === cue) continue;
+        cuts++; if (cuts <= 3) problems.push(`S2 at scrollTop ${reg.scrollTop}: row "${r.textContent.slice(0, 18)}" ${seen.toFixed(1)}/${b.height.toFixed(1)}px visible`);
       }
     }
     // fix round 5 P8b: the end of the scroll lands on a row boundary (the fit picks the whole-line height for this;
@@ -190,6 +200,15 @@ CHECK_JS = r"""(args) => {
       if (Math.abs(near) > 1) problems.push(`S2 scroll end ${end}px is ${near.toFixed(1)}px from the nearest row top (not on a row boundary)`);
     }
     reg.scrollTop = top0;
+    // the scroll cue at the drawn position (S3 below exempts it, and only it, from the half-drawn rule where the
+    // window's bottom edge is the one clip that cuts it)
+    {
+      const cut = rows.filter(r => { const b = r.getBoundingClientRect(); const seen = Math.min(b.bottom, visBottom) - Math.max(b.top, visTop);
+        return seen > tol && seen < b.height - tol; });
+      const b = cut.length === 1 ? cut[0].getBoundingClientRect() : null;
+      cueRow = b && b.top >= visTop - tol && b.bottom > visBottom + tol ? cut[0] : null;
+      info.cue = !!cueRow;
+    }
     if (card) {
       const cb = card.getBoundingClientRect(), cs = getComputedStyle(card);
       const inner = { left: cb.left + parseFloat(cs.borderLeftWidth), right: cb.right - parseFloat(cs.borderRightWidth),
@@ -239,15 +258,17 @@ CHECK_JS = r"""(args) => {
       const b = e.getBoundingClientRect();
       if (b.height < 1 || getComputedStyle(e).visibility === 'hidden') continue;
       // the drawn part is the box intersected with EVERY clipping ancestor's visible area (in page px)
-      let top = b.top, bottom = b.bottom, cutBy = null;
+      let top = b.top, bottom = b.bottom, cutBy = null, otherCut = false;
       for (const a of clipsOf(e)) {
         const ab = a.getBoundingClientRect(), k = a.offsetHeight ? ab.height / a.offsetHeight : 1;
         const at = ab.top + a.clientTop * k, abot = at + a.clientHeight * k;
-        if (at > top || abot < bottom) cutBy = cutBy || a;
+        if (at > top || abot < bottom) { cutBy = cutBy || a; if (a !== reg || at > top) otherCut = true; }
         top = Math.max(top, at); bottom = Math.min(bottom, abot);
       }
       const seen = Math.max(0, bottom - top), tol = 0.5 * (b.height / Math.max(1, e.offsetHeight || b.height));
-      if (seen > tol && seen < b.height - tol) {
+      // the scroll cue (S2 above): the cut last row and its text, cut only by the window's bottom edge
+      const isCue = !!cueRow && !otherCut && (e === cueRow || cueRow.contains(e));
+      if (seen > tol && seen < b.height - tol && !isCue) {
         half++;
         if (half <= 3) problems.push(`S3 "${e.textContent.trim().slice(0, 18)}" ${seen.toFixed(1)}/${b.height.toFixed(1)}px drawn, cut by ${label(cutBy)}`);
       }
@@ -334,10 +355,12 @@ PLANTS = {
                       "() => { const d = document.createElement('div'); d.style.height = '700px'; document.body.appendChild(d); }", 'S1 body'),
     'stray-overflow-scroll': ('tall-list', (400, 300), 'quirks',
                               "() => { document.querySelector('.progress-row').style.overflow = 'scroll'; }", 'S1 div.progress-row: overflow:scroll'),
+    # Desktop round 4 (desk6 ruling): one row cut by the window's bottom edge is the scroll cue, so this plant cuts the
+    # TOP row instead (half a row scrolled out above the window), which the rule still forbids.
     'half-row-scroller': ('tall-list', (400, 300), 'standards',
                           "() => { const s = document.querySelector('[data-pbc-scroller]') || document.querySelector('.progress-bar-card-container');"
-                          " const r = s.querySelector('.progress-row').getBoundingClientRect().height; s.style.flex = 'none';"
-                          " s.style.height = (s.clientHeight - r / 2) + 'px'; }", 'S2 at scrollTop'),
+                          " const f = s.querySelector('.progress-row'); const r = f.getBoundingClientRect().height;"
+                          " f.style.marginTop = (-r / 2) + 'px'; }", 'S2 at scrollTop'),
     'scroller-outside-card': ('tall-list', (400, 300), 'standards',
                               "() => { const s = document.querySelector('[data-pbc-scroller]'); if (s) s.style.marginRight = '-40px'; }", 'S2 scroller box'),
     'unneeded-scroller': ('sample-list', (1280, 720), 'quirks',

@@ -147,9 +147,29 @@ def l3(browser):
     return bad
 
 
+def l4(browser):
+    """Desktop round 4 item 1 (desk6): a wider card never shows fewer whole rows. Widths 280..800 in 10 px steps at
+    heights 200, 240 and 260 (the brief's) and 340 and 400 (where the head falls). NEEDS A RULING: at 340 and 400 the
+    narrow (stacked, compactRows) list goes short and shows 5 / 6 dense rows while every card from 320 wide keeps its
+    4 natural rows (760x400 as certified); no rule keeps 760x400 and holds both this sweep and L3 (see README)."""
+    bad = []
+    for h in (200, 240, 260, 340, 400):
+        prev = None
+        for w in range(280, 801, 10):
+            r = view(browser, w, h)
+            if not stand_in_ok(r['probe']):
+                bad.append(f'{w}x{h}: the Segoe UI stand-in did not load')
+            if prev and r['whole'] < prev[1]:
+                bad.append(f'{h} high, {prev[0]} -> {w} wide: whole rows fell {prev[1]} -> {r["whole"]}')
+            prev = (w, r['whole'])
+        print(f'  L4 {h} high: last {prev}')
+    return bad
+
+
 CASES = {'L1': ('320x200 List in Desktop\'s fonts shows at least 4 of 8 whole rows', l1),
          'L2': ('320 wide, 200..400, the short (dense) list: whole rows never fall, one pitch, never stretched; the next row shows cut', l2),
-         'L3': ('320 wide, 200..400 across the headers\' return: whole rows never fall and one pitch (needs a ruling; not in the default run)', l3)}
+         'L3': ('320 wide, 200..400 across the headers\' return: whole rows never fall and one pitch (needs a ruling; not in the default run)', l3),
+         'L4': ('280..800 wide at 200/240/260/340/400 high: a wider card never shows fewer whole rows (needs a ruling; not in the default run)', l4)}
 DEFAULT = ['L1', 'L2']
 
 

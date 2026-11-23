@@ -284,3 +284,26 @@ off). With it the harness shows Desktop's 3 rows at 320x200 (pitch 49 px; Deskto
   come back with the natural rows. Measured at head: 310 -> 320 whole rows 7 -> 4, pitch 35 -> 56. The short form is
   still entered only while the natural list shows fewer than 4 whole rows, which keeps 760x400 as certified.
 - Mutants `r7-*` in `desktop1_mutations.sh`.
+
+## Desktop round 4 (desk6): coordinator rulings, the width sweep (needs a ruling)
+
+Coordinator rulings on Desktop round 3, recorded here:
+- Scrollbars (`scrollbars.py` S2/S3): ONE partly cut last row is allowed as the scroll cue (owner rule, as Power BI's
+  table): the row just below the last whole row, cut by the window's bottom edge only, its top inside the window. The
+  rule changed; no deltas were registered for it. A second cut row, a row cut at the top edge, or a cut by any clip
+  other than the window's bottom edge stays an S2/S3 failure. The `half-row-scroller` plant now cuts the TOP row
+  (half a row above the window), which the rule still forbids.
+- Control: the `extreme__{light,dark}__narrow` move (stretched rows -> natural rows, 265eeba/1732a70) is registered by
+  name as the Desktop round 3 item 2 change (`registered_deltas.json`, both reasons name it).
+
+L4 (needs a ruling, `--only L4`, not in the default run): 280..800 wide in 10 px steps at 200, 240, 260, 340 and 400
+high, whole rows never fall as the card widens. At 200/240/260 nothing falls at 686a7ed (every width is short there).
+The falls are at the stacked-row switch (compactRows, main's switch, about 310 wide): at 340 high 300 -> 320 wide
+falls 5 -> 4, at 400 high 6 -> 4, because the stacked list shows fewer than 4 natural rows and goes short while every
+wider card shows 4 natural rows. Two rules were built and measured (Segoe stand-in, owner sample), neither committed:
+- A (the short form as a height decision, read in the wide row grid): no width falls, 760x400 unchanged, but the
+  stacked list then falls with HEIGHT, 4 dense rows at 300x320 -> 2 natural at 300x340 (a new fall, larger).
+- B (dense whenever it shows more whole rows than natural, any size): no falls in width or height over 240..800 x
+  200..420, but 760x400 moves from 4 natural rows (scrolling, headers and axis) to all 8 dense rows (no scroller,
+  headers and axis shed), which the certified look forbids.
+No rule keeps 760x400 at 4 natural rows and holds both L3 and L4: a card at 760x310 shows 7 dense rows.

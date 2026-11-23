@@ -8,13 +8,13 @@
    "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
   },
   "extreme__light__narrow": {
-   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row. Desktop round 3 item 2 (265eeba/1732a70; registered by name under coordinator ruling desk6): the short list's rows keep their own natural pitch instead of being stretched to share the window; the window takes the height and the next row shows cut (the scroll cue)."
   },
   "extreme__light__wide": {
    "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
   },
   "extreme__dark__narrow": {
-   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
+   "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row. Desktop round 3 item 2 (265eeba/1732a70; registered by name under coordinator ruling desk6): the short list's rows keep their own natural pitch instead of being stretched to share the window; the window takes the height and the next row shows cut (the scroll cue)."
   },
   "extreme__dark__wide": {
    "reason": "Desktop round 1 item 2: rows taller than the card. main scrolls the whole card (container scrollbar, rows cut at the edge); here the row list is the one registered scroller, whole-pixel rows, height a whole number of rows, gridlines span every row."
