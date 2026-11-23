@@ -1073,8 +1073,16 @@ export class Visual implements IVisual {
             if (whole(h)) break;
         }
         if (shareRows && k < lines.length && room > set) {
+            const wholeSet = set;
             set = Math.floor(room);
             rowsWrap.style.height = `${set}px`;
+            // the card never scrolls itself (scrollbars S1): where the space read above runs past the card (measured:
+            // 12 px with a long title at 320x240), the window gives that back, down to the whole-row height at most
+            const over = c.scrollHeight - c.clientHeight;
+            if (over > 0) {
+                set = Math.max(wholeSet, set - over);
+                rowsWrap.style.height = `${set}px`;
+            }
         }
         // both known before the gridlines are sized (fix round 5 P1): the gridlines never reach past the rows, so
         // neither number changes; on the arithmetic path above they are not read at all, so the list is not laid
