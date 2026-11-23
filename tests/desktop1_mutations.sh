@@ -225,6 +225,10 @@ mutate r7-D3-1-dense-row-as-before $V '                r.style.paddingTop = "3px
                 r.style.lineHeight = "1.2";' '                void 0;' 'L1 FAIL' $D3 L1
 mutate r7-D3-2-rows-share-height $V '        if (shareRows && k < lines.length && room > set) {' '        if (shareRows) for (const r of rows) r.style.height = `${Math.floor(room / Math.min(SHORT_ROWS, lines.length))}px`;
         if (shareRows && k < lines.length && room > set) {' 'L2 FAIL' $D3 L2
+# r7-D3-3: the short list's full-height window may run past the card (S1 at title-long 320x240, 12 px)
+mutate r7-D3-3-window-past-card $V '            if (over > 0) {
+                set = Math.max(wholeSet, set - over);' '            if (over > 0 && !over) {
+                set = Math.max(wholeSet, set - over);' 'S1 div' $SB title-long/320x240
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
