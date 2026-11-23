@@ -815,6 +815,14 @@ export class Visual implements IVisual {
             if (grid) {
                 r.style.paddingTop = "4px";
                 r.style.paddingBottom = "4px";
+            } else {
+                // Desktop round 3 item 1 (owner report e920983, 320x200 List showed 3 of 8 rows): in Segoe UI a
+                // "normal" line is 1.33 em (Arial's 1.15 em), so a dense two-line row was 38.4 px and only 3 fit.
+                // The dense list row takes 1.2 lines (the percentage line's own height) and 3 px top and bottom:
+                // 34.8 px in Segoe UI. Text and font sizes are unchanged.
+                r.style.paddingTop = "3px";
+                r.style.paddingBottom = "3px";
+                r.style.lineHeight = "1.2";
             }
             if (!this.compactRows) continue;
             const g = r.firstElementChild as HTMLElement | null;
