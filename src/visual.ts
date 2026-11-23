@@ -1003,21 +1003,11 @@ export class Visual implements IVisual {
         };
         if (this.layoutMode === "grid") {
             lines = this.densify(rows, measure, usable);
-        } else if (shareRows) {
-            // round 2: at most SHORT_ROWS whole dense rows, grown to share the height, so the count never runs
-            // above what the full list shows once its chrome comes back (rows never fall as the card grows)
-            const room0 = usable();
-            const gap = lines.length > 1 ? Math.max(0, lines[1].top - lines[0].bottom) : 0;
-            const n = Math.min(want, lines.filter((l) => l.bottom <= room0 + 0.01).length);
-            if (n > 0) {
-                const each = Math.floor((room0 - (n - 1) * gap + 0.01) / n);
-                for (const r of rows) {
-                    r.style.boxSizing = "border-box";
-                    r.style.minHeight = `${each}px`;
-                }
-                lines = measure();
-            }
         }
+        // Desktop round 3 item 2 (owner report e920983: from 220 to 300 high the 4 rows spread apart): the short list's
+        // dense rows keep their own height at every card height (they were grown to share it); the window takes all
+        // the height, so more height shows more rows and the next row shows cut by the window's edge (the scroll cue,
+        // as Power BI's table).
         let room = avail;
         rowsWrap.setAttribute("data-pbc-scroller", "");
         rowsWrap.style.overflowX = "hidden";
@@ -1081,6 +1071,10 @@ export class Visual implements IVisual {
             rowsWrap.style.height = `${h}px`;
             set = h;
             if (whole(h)) break;
+        }
+        if (shareRows && k < lines.length && room > set) {
+            set = Math.floor(room);
+            rowsWrap.style.height = `${set}px`;
         }
         // both known before the gridlines are sized (fix round 5 P1): the gridlines never reach past the rows, so
         // neither number changes; on the arithmetic path above they are not read at all, so the list is not laid

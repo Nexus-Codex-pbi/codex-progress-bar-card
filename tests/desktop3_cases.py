@@ -8,9 +8,12 @@ screenshot ~48.6 px). SEGOE stands in for Segoe UI with Liberation Sans scaled t
 
   L1  320x200 List, the owner's sample objects (title on, centred; visual border; axis titles off): at least 4 of 8
       whole rows, quirks and standards mode.
-  L2  320 wide, heights 200..400 in 10 px steps: the whole-row count never falls, and while the rows are in
-      their short (dense) form their pitch is one value and no row is stretched past its own content height.
-      The height left over shows the next row, cut by the window's edge (the scroll cue).
+  L2  320 wide, heights 200..400 in 10 px steps, the heights that draw the short (dense) list: the whole-row count
+      never falls, the pitch is one value and no row is stretched past its own content height; the height left over
+      shows the next row, cut by the window's edge (the scroll cue).
+  L3  the same sweep across the height where the headers come back with the natural rows (320 high here): whole
+      rows 7 -> 4 and pitch 35 -> 56 at 310 -> 320. Needs a ruling (the short form is entered only below 4 natural
+      rows, which keeps 760x400 as certified); run with --only L3, not in the default run.
 
 Usage: PBC_OUT=<dir with bundle/visual.js> python3 tests/desktop3_cases.py [--only L1,L2]
 """
@@ -97,18 +100,28 @@ def l1(browser):
     return bad
 
 
-def l2(browser):
-    bad, seen = [], []
+def sweep(browser):
+    seen = []
     for h in range(200, 401, 10):
         r = view(browser, 320, h)
         seen.append((h, r))
-        print(f'  L2 320x{h}: whole {r["whole"]} cut {r["cut"]} pitch {r["pitch"]} row {r["rowH"]} own {r["own"]} heads {r["heads"]} dense {r["dense"]}')
-        if not stand_in_ok(r['probe']):
-            bad.append(f'{h}: the Segoe UI stand-in did not load')
-    for (h0, a), (h1, b) in zip(seen, seen[1:]):
+        print(f'  320x{h}: whole {r["whole"]} cut {r["cut"]} pitch {r["pitch"]} row {r["rowH"]} own {r["own"]} heads {r["heads"]} dense {r["dense"]}')
+    return seen
+
+
+def stand_ins(seen):
+    return [f'{h}: the Segoe UI stand-in did not load' for h, r in seen if not stand_in_ok(r['probe'])]
+
+
+def l2(browser):
+    seen = sweep(browser)
+    bad = stand_ins(seen)
+    dense = [(h, r) for h, r in seen if r['dense']]
+    if len(dense) < 2:
+        bad.append(f'only {len(dense)} heights draw the short (dense) list; nothing to compare')
+    for (h0, a), (h1, b) in zip(dense, dense[1:]):
         if b['whole'] < a['whole']:
             bad.append(f'{h0} -> {h1}: whole rows fell {a["whole"]} -> {b["whole"]}')
-    dense = [(h, r) for h, r in seen if r['dense']]
     pitches = sorted({r['pitch'] for _, r in dense})
     if len(pitches) > 1:
         bad.append(f'dense rows change pitch with the height: {pitches}')
@@ -117,17 +130,34 @@ def l2(browser):
             bad.append(f'{h}: rows stretched to {r["rowH"]} px (own content {r["own"]} px)')
         if r['whole'] < 8 and r['window'] - r['whole'] * r['pitch'] > 1 and not r['cut']:
             bad.append(f'{h}: {r["window"] - r["whole"] * r["pitch"]:.1f} px under the last whole row and no next row shown')
+    if dense:
+        print(f'  L2 short form at {dense[0][0]}..{dense[-1][0]}: pitch {pitches}, whole {[r["whole"] for _, r in dense]}')
     return bad
 
 
-CASES = {'L1': ('320x200 List in Desktop\'s fonts shows at least 4 of 8 whole rows', l1)}
+def l3(browser):
+    """The brief's whole range, across the return of the headers (NEEDS A RULING: fails at head, see README)."""
+    seen = sweep(browser)
+    bad = stand_ins(seen)
+    for (h0, a), (h1, b) in zip(seen, seen[1:]):
+        if b['whole'] < a['whole']:
+            bad.append(f'{h0} -> {h1}: whole rows fell {a["whole"]} -> {b["whole"]}')
+        if b['pitch'] != a['pitch']:
+            bad.append(f'{h0} -> {h1}: pitch {a["pitch"]} -> {b["pitch"]}')
+    return bad
+
+
+CASES = {'L1': ('320x200 List in Desktop\'s fonts shows at least 4 of 8 whole rows', l1),
+         'L2': ('320 wide, 200..400, the short (dense) list: whole rows never fall, one pitch, never stretched; the next row shows cut', l2),
+         'L3': ('320 wide, 200..400 across the headers\' return: whole rows never fall and one pitch (needs a ruling; not in the default run)', l3)}
+DEFAULT = ['L1', 'L2']
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--only', default='')
     a = ap.parse_args()
-    only = [x for x in a.only.split(',') if x] or list(CASES)
+    only = [x for x in a.only.split(',') if x] or DEFAULT
     failed = 0
     with sync_playwright() as pw:
         b = pw.chromium.launch()

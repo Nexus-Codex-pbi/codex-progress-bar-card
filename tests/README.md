@@ -269,3 +269,18 @@ already under 3:1 keeps its own contrast). Colours are never changed. High contr
 rows carry `box-shadow: inset 4px 0 0 0 <system foreground>`. The dimming is re-read from the selection manager on
 every update and from `registerOnSelectCallback`, so an update equals a fresh mount that restores the selection. With
 no selection nothing is written. Registered class `selection-dims-like-power-bi`; mutants `r6-P6-*`.
+
+## Desktop round 3: the owner's 320x200 List in Desktop's fonts (`tests/desktop3_cases.py`)
+
+Owner report e920983 (Power BI Desktop 2.159). The condition the harness lacked was the font: Desktop draws in Segoe
+UI, absent here, whose `normal` line is 1.33 em where the fallback's is 1.15 em. `desktop3_cases.py` stands in for
+Segoe UI with Liberation Sans at Segoe UI's digit width and vertical metrics (checked per render: digits 0.565 em,
+line box 133 px at 100 px) and mounts the owner's sample objects (title on, centred; visual border; axis titles
+off). With it the harness shows Desktop's 3 rows at 320x200 (pitch 49 px; Desktop's screenshot about 48.6 px).
+- L1: at least 4 of 8 whole rows at 320x200, quirks and standards mode.
+- L2: 320 wide, 200..400 in 10 px steps, every height that draws the short (dense) list: one pitch, no row taller
+  than its own content, whole rows never fall, and the height left over shows the next row cut (the scroll cue).
+- L3 (needs a ruling, `--only L3`, not in the default run): the same sweep across the height where the headers
+  come back with the natural rows. Measured at head: 310 -> 320 whole rows 7 -> 4, pitch 35 -> 56. The short form is
+  still entered only while the natural list shows fewer than 4 whole rows, which keeps 760x400 as certified.
+- Mutants `r7-*` in `desktop1_mutations.sh`.
