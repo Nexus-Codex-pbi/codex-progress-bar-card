@@ -13,7 +13,10 @@
   C  a colour saved equal to its default counts as set: for each colour, saved-at-default vs absent, under Automatic
      (light and dark page) and forced Dark/Light/Neon, Keep report colours off and on. Absent arms are DOM-identical
      to e9c9023. Saved arms keep the colour, except that a forced mode with Keep OFF may replace a colour that is
-     under the contrast floor on its surface (text 4.5:1, marks 3:1, track and background 1.3:1).
+     under the contrast floor on its surface (marks 3:1, track and background 1.3:1). Restated desk18 (owner rule
+     2026-11-23; Keep report colours removed, its `keep on` arm sets an ignored property): under a forced mode a TEXT
+     colour saved at its default goes through forcedInk, keep on or off: kept where it reads 4.5:1, else replaced by
+     an ink that reads 4.5:1 (a text kept below 4.5:1 fails).
   D  a DEFAULT bar or LED colour reads >= 3:1 against the track painted, from pixels, wherever the Background is
      painted (transparency 0/30/70) on page greys 0..255 (#ffffff saved, so A stays out); at transparency 100 (no
      Background painted: every legacy report) the render is DOM-identical to e9c9023 and marks under 3:1 are counted
@@ -368,21 +371,35 @@ def part_c(head, ref):
             continue
         total += 1
         got, _ = parse_rgb(s[key])
+        col, alpha = parse_rgb(s['bg'])
+        surface = over(col, alpha, hexrgb(page_hex)) if col else hexrgb(page_hex)
+        low = ratio(hexrgb(default), surface) < FLOOR[kind]
+        # desk18 restatement (owner rule 2026-11-23; Keep report colours is removed, so `keep on` sets a property the
+        # visual ignores): under a forced mode a TEXT colour saved at its default goes through forcedInk: kept where it
+        # reads 4.5:1 on its surface, replaced by an ink at 4.5:1 where it does not. Marks and chrome keep the old rule.
+        if kind == 'text' and mode != 'auto':
+            if got == hexrgb(default) and not low:
+                kept += 1
+                ok += 1
+            elif got != hexrgb(default) and low and round(ratio(got, surface), 2) >= 4.5:
+                replaced += 1
+                ok += 1
+            else:
+                fails.append(f'  FAIL C saved-at-default text under {mode}: {where}: painted {s[key]} at {ratio(got, surface):.2f}:1, saved {default} at '
+                             f'{ratio(hexrgb(default), surface):.2f}:1 on {surface} (want kept where it reads 4.5:1, else replaced at 4.5:1)')
+            continue
         if got == hexrgb(default):
             kept += 1
             ok += 1
             continue
-        col, alpha = parse_rgb(s['bg'])
-        surface = over(col, alpha, hexrgb(page_hex)) if col else hexrgb(page_hex)
-        low = ratio(hexrgb(default), surface) < FLOOR[kind]
         if mode != 'auto' and not keep and low:
             replaced += 1
             ok += 1
         else:
             fails.append(f'  FAIL C saved-at-default not kept: {where}: painted {s[key]}, saved {default} at '
                          f'{ratio(hexrgb(default), surface):.2f}:1 on {surface}')
-    print(f'THEME C: {ok}/{total} as expected; absent arms differing from e9c9023 only by item D marks {d_only}, by item A (dark page, painted, unset) {a_change}; saved-at-default kept {kept}, replaced under a forced mode with Keep off for low '
-          f'contrast {replaced}; saved-at-default arms whose DOM differs from the absent arm {differs_from_absent} '
+    print(f'THEME C: {ok}/{total} as expected; absent arms differing from e9c9023 only by item D marks {d_only}, by item A (dark page, painted, unset) {a_change}; saved-at-default kept {kept}, replaced under a forced mode for low contrast (text through forcedInk, keep on or off; marks and chrome with Keep off) '
+          f'{replaced}; saved-at-default arms whose DOM differs from the absent arm {differs_from_absent} '
           f'(the harness tells "saved equal to default" from "absent")')
     return fails
 

@@ -4,12 +4,13 @@ Bar Card. Mirrors the case shape of pbiKpiWall tests/fxbg_cases.py (feat/tile-gr
 case mounts the BUILT bundle ($PBC_OUT/bundle/visual.js, `node tests/build.cjs`) in tests/host.js under headless
 Chromium ($PBC_CHROME).
 
-  K01  Keep report colours, inks, list and grid: with Dark, Light or Neon forced and the toggle on, the title,
-       category, percentage, actual/target and label text set to Green / Orange / Red / #008000 / #D13438 / #FFA500
-       paint that colour verbatim and equal Automatic; with it off they paint verbatim too (review 2 finding 6, owner
-       rule: an author-set colour survives a forced theme); the same inks saved AT their pane defaults with it off are
-       kept too (review 3 item C: saved counts as set); sensitivity: untouched inks with it off go through the guard,
-       which replaces at least one (the case can fail); untouched defaults with it on are DOM-identical to it off;
+  K01  Inks under forced modes, list and grid (restated desk18 under the owner rule 2026-11-23; Keep report colours
+       is removed and codexTheme.keepReportColours is ignored): the title, category, percentage, actual/target and
+       label text set to Green / Orange / Red / #008000 / #D13438 / #FFA500 paint as set in Automatic; under Dark, Light
+       and Neon each text is kept where it reads 4.5:1 on what it sits on and replaced only where it does not, by an
+       ink that reads 4.5:1; the same rule holds for inks saved AT their pane defaults (review 3 item C: a saved
+       default goes through forcedInk too); the ignored toggle changes nothing (keep on DOM-identical to off);
+       sensitivity: both kept and replaced texts are seen, and untouched inks under a forced mode are replaced;
        high contrast still wins.
   K02  Keep report colours, chrome: a Track Colour that does not separate from the forced surface, and the six
        colours above, paint verbatim (solid track and quantised unlit blocks) and equal Automatic with the toggle
@@ -179,7 +180,7 @@ async (opt) => {
     const tick = Array.from(track.children).find(e => e.style.width === '3px' && e.style.top === '-5px');
     if (tick) { info.tick = getComputedStyle(tick).backgroundColor; push(marks, 'tick', info.tick, [trackSeen, surface]); }
     const wrap = track.nextElementSibling;
-    if (wrap) { for (const d of wrap.children) { if (d.style.lineHeight === '1.2') info.pct = getComputedStyle(d).color; else info.sub = getComputedStyle(d).color; } }
+    if (wrap) { for (const d of wrap.children) { if (d.style.lineHeight === '1.2') { info.pct = getComputedStyle(d).color; info.pctOn = hex(backdropOf(d)); } else { info.sub = getComputedStyle(d).color; info.subOn = hex(backdropOf(d)); } } }
     if (row.closest('.layout-grid')) { const b = side(row); if (b) push(chrome, 'panel-edge', b, [backdropOf(row.parentElement)]); }
     info.category = row.querySelector('.progress-category') ? getComputedStyle(row.querySelector('.progress-category')).color : null;
     info.label = row.querySelector('.progress-label') ? getComputedStyle(row.querySelector('.progress-label')).color : null;
@@ -197,6 +198,7 @@ async (opt) => {
     push(marks, 'signature', c, [backdropOf(e.parentElement)]); });
   const hs = getComputedStyle(host); const hr = host.getBoundingClientRect(); const br = box ? box.getBoundingClientRect() : null;
   const all = s => Array.from(host.querySelectorAll(s)).map(e => getComputedStyle(e).color);
+  const allOn = s => Array.from(host.querySelectorAll(s)).map(e => hex(backdropOf(e)));
   const out = {
     boxBg: box ? getComputedStyle(box).backgroundColor : null, boxBorder: box ? [getComputedStyle(box).borderTopStyle, getComputedStyle(box).borderTopColor] : null,
     hostBg: hs.backgroundColor, hostPadding: [hs.paddingTop, hs.paddingRight, hs.paddingBottom, hs.paddingLeft].join(' '),
@@ -205,6 +207,8 @@ async (opt) => {
     brackets: sigs.filter(e => getComputedStyle(e).display !== 'none').length, sigColors,
     title: all('.progress-bar-card-title'), category: all('.progress-category'), label: all('.progress-label'),
     pct: rowInfo.map(r => r.pct).filter(Boolean), sub: rowInfo.map(r => r.sub).filter(Boolean),
+    on: { title: allOn('.progress-bar-card-title'), category: allOn('.progress-category'), label: allOn('.progress-label'),
+          pct: rowInfo.filter(r => r.pct).map(r => r.pctOn), sub: rowInfo.filter(r => r.sub).map(r => r.subOn) },
     tracks: rowInfo.map(r => r.track), unlit: rowInfo.flatMap(r => r.unlit), lit: rowInfo.flatMap(r => r.lit),
     fillMid: rowInfo.map(r => r.fillStops[1]).filter(Boolean), ticks: rowInfo.map(r => r.tick).filter(Boolean), grid,
     panelEdges: Array.from(host.querySelectorAll('.layout-grid .progress-row')).map(side),
@@ -276,47 +280,70 @@ def case_k01():
         specs[f'{lay}/hc/Green/keep'] = spec(lay, merge(TITLE, inks('Green'), mode_obj('dark'), KEEP), hc=True)
     sites = ('title', 'category', 'pct', 'sub', 'label')
 
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    def ct(a, b):
+        la, lb = (0.2126 * lin(x[0]) + 0.7152 * lin(x[1]) + 0.0722 * lin(x[2]) for x in (a, b))
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+    def trip(css):
+        if css.startswith('#'):
+            return tuple(int(css[i:i + 2], 16) for i in (1, 3, 5))
+        return tuple(int(float(x)) for x in css[css.index('(') + 1:css.index(')')].split(',')[:3])
+
     def judge(res):
-        lines, bad, replaced, kept, savedkept = [], 0, 0, 0, 0
+        lines, bad = [], 0
+        tally = {'kept': 0, 'replaced': 0, 'saved kept': 0, 'saved replaced': 0, 'untouched replaced': 0}
+
+        def forced(r, where, want_of, tag):
+            """Owner rule 2026-11-23: kept where it reads 4.5:1 on its backdrop, else replaced by an ink at 4.5:1."""
+            nonlocal bad
+            for site in sites:
+                vals, ons = r[site], r['on'][site]
+                if not vals or len(ons) != len(vals):
+                    bad += 1
+                    lines.append(f'    {where}: {site} missing or without a backdrop ({len(vals)} inks, {len(ons)} backdrops)')
+                    continue
+                want = want_of(site)
+                for v, on in zip(vals, ons):
+                    w_reads = round(ct(trip(want), trip(on)), 2) >= 4.5
+                    if v == want:
+                        tally[tag + 'kept'] += 1
+                        if not w_reads:
+                            bad += 1
+                            lines.append(f'    {where}: {site} {v} kept at {ct(trip(v), trip(on)):.2f}:1 on {on} (does not read; want replaced)')
+                    else:
+                        tally[tag + 'replaced'] += 1
+                        if w_reads:
+                            bad += 1
+                            lines.append(f'    {where}: {site} replaced by {v} though {want} reads {ct(trip(want), trip(on)):.2f}:1 on {on}')
+                        elif round(ct(trip(v), trip(on)), 2) < 4.5:
+                            bad += 1
+                            lines.append(f'    {where}: {site} replaced by {v} at {ct(trip(v), trip(on)):.2f}:1 on {on} (want 4.5:1)')
+
+        site_default = {'title': 'rgb(26, 26, 46)', 'category': 'rgb(26, 26, 26)', 'pct': 'rgb(94, 93, 90)', 'sub': 'rgb(94, 93, 90)', 'label': 'rgb(138, 137, 133)'}
         for lay in ('list', 'grid'):
             for c in COLOURS:
                 want = rgb(c)
                 auto = res[f'{lay}/auto/{c}']
+                for site in sites:
+                    wrong = [v for v in auto[site] if v != want]
+                    if not auto[site] or wrong:
+                        bad += 1
+                        lines.append(f'    {lay} auto {c}: {site} painted {wrong[:1] or "missing"}, want {want} (Automatic draws it as set)')
                 for m in FORCED:
-                    k = res[f'{lay}/{m}/{c}/keep']
-                    for site in sites:
-                        vals = k[site]
-                        if not vals:
-                            bad += 1
-                            lines.append(f'    {lay} {m} {c}: no {site} element')
-                            continue
-                        wrong = [v for v in vals if v != want]
-                        if wrong:
-                            bad += 1
-                            lines.append(f'    {lay} {m} {c} keep on: {site} painted {wrong[0]} ({len(wrong)}/{len(vals)}), want {want}')
-                        else:
-                            kept += len(vals)
-                        if vals != auto[site]:
-                            bad += 1
-                            lines.append(f'    {lay} {m} {c} keep on: {site} differs from Automatic')
-                    o = res[f'{lay}/{m}/{c}/off']
-                    for site in sites:
-                        wrong = [v for v in o[site] if v != want]
-                        if not o[site] or wrong:
-                            bad += 1
-                            lines.append(f'    {lay} {m} {c} keep off: {site} painted {wrong[:1] or "missing"}, want {want} (owner rule)')
+                    k, o = res[f'{lay}/{m}/{c}/keep'], res[f'{lay}/{m}/{c}/off']
+                    if any(k[site] != o[site] for site in sites):
+                        bad += 1
+                        lines.append(f'    {lay} {m} {c}: keep on paints differently from keep off (the removed toggle must change nothing)')
+                    forced(o, f'{lay} {m} {c}', lambda site, w=want: w, '')
             for m in FORCED:
-                # review 3 item C: a colour saved equal to its pane default counts as set, so keep off keeps it
-                sd = res[f'{lay}/{m}/saved-default/off']
-                moved = [v for site in sites for v in sd[site] if v not in PANE_DEFAULT_RGB]
-                if moved or not any(sd[site] for site in sites):
-                    bad += 1
-                    lines.append(f'    {lay} {m}: inks saved at their defaults, keep off: painted {moved[:1] or "nothing"}, want the saved inks kept (item C)')
-                else:
-                    savedkept += sum(len(sd[site]) for site in sites)
-                # sensitivity: untouched (absent) inks in a forced mode go through the guard and take the mode's inks
+                # review 3 item C, restated: a colour saved at its pane default goes through forcedInk like any other
+                forced(res[f'{lay}/{m}/saved-default/off'], f'{lay} {m} saved-default', lambda site: site_default[site], 'saved ')
                 ab = res[f'{lay}/{m}/default/off']
-                replaced += sum(1 for site in sites for v in ab[site] if v not in PANE_DEFAULT_RGB)
+                tally['untouched replaced'] += sum(1 for site in sites for v in ab[site] if v not in PANE_DEFAULT_RGB)
             for m in FORCED:
                 if res[f'{lay}/{m}/default/keep']['dom'] != res[f'{lay}/{m}/default/off']['dom']:
                     bad += 1
@@ -326,10 +353,12 @@ def case_k01():
             if nonfg:
                 bad += 1
                 lines.append(f'    {lay} high contrast with keep on painted {nonfg[0]}, want the HC foreground')
-        if replaced == 0:
-            bad += 1
-            lines.append('    sensitivity: untouched inks, keep off: the guard replaced nothing, so the case cannot fail')
-        lines.insert(0, f'    kept {kept} painted inks (keep on; keep off verbatim too); inks saved at their defaults with keep off kept {savedkept} (item C); untouched inks with keep off: the guard replaced {replaced}')
+        for t in ('kept', 'replaced', 'untouched replaced'):
+            if tally[t] == 0:
+                bad += 1
+                lines.append(f'    sensitivity: {t} is 0, so the case cannot see that side')
+        lines.insert(0, f'    forced author inks kept {tally["kept"]}, replaced {tally["replaced"]}; saved-at-default kept {tally["saved kept"]}, '
+                        f'replaced {tally["saved replaced"]}; untouched inks replaced {tally["untouched replaced"]}')
         return bad == 0, lines
     return specs, judge
 

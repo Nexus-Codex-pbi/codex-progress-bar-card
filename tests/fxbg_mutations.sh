@@ -34,6 +34,7 @@ MK2-guardChrome-ignores-keep @@ src/visual.ts @@ private guardChrome(userHex: st
 MK3-untouched-default-kept-in-forced-mode @@ src/visual.ts @@ return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex); @@ if (!authorSet) return userHex; return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex); @@ K01
 MK4-title-loses-high-contrast @@ src/visual.ts @@ titleEl.style.color = this.isHighContrast ? this.colorPalette.foreground.value : adaptiveTitle; @@ titleEl.style.color = adaptiveTitle; @@ K01
 MK5-pct-skips-keep @@ src/visual.ts @@ : this.guardInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ : forcedInk(setValuesColor, this.inkOn(rowSurfaceHex, signalHex), codex, @@ K01
+MK6-author-text-verbatim-in-forced-mode @@ src/visual.ts @@ return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex); @@ if (authorSet) return userHex; return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex); @@ K01
 MB1-off-still-paints-fill @@ src/visual.ts @@ : fillOff ? "transparent" : toRgba(bgHex, bgTransparencyPct); @@ : toRgba(bgHex, bgTransparencyPct); @@ G01
 MB2-saved-colour-steers-ink @@ src/visual.ts @@ const autoBgHex = fillOff ? paletteBg : bgHex; @@ const autoBgHex = bgHex; @@ G03
 MB3-forced-off-keeps-codex-inks @@ src/visual.ts @@ let codex: ResolvedCodexTheme = fillOff @@ let codex: ResolvedCodexTheme = false @@ G03

@@ -96,8 +96,11 @@ contrast under the owner rule, so it needs no toggle). The Codex Theme card is a
 surfaceTransparency, neon, neonColor, neonScope, glowStrength. A report that saved the property still loads: the
 suites that set it (`control.sh` fxdefaults / fxbogus, `fxbg_cases.py`, `fx_rows.py`, `theme_cases.py`,
 `signature_neon.py`) now read it as an unknown saved property and expect what keep off draws. Background shown is the
-default (today); `fxbg_identity.py` and `control.sh` hold that. Under a forced mode every explicit colour (swatch or fx
-rule result) is painted verbatim through `guardInk`/`guardChrome`.
+default (today); `fxbg_identity.py` and `control.sh` hold that. Owner rule 2026-11-23 (c27af8b) supersedes the
+verbatim reading for TEXT: under a forced mode an author text colour (title, category, values, label; saved at its
+default or not) goes through `forcedInk` at 4.5:1 on the surface it sits on, kept where it reads and replaced where it
+does not; Automatic draws it as set; per-row fx results and marks/chrome (`guardChrome`) stay as set. `fxbg_cases.py`
+K01 and `theme_cases.py` C were restated to that rule in desk18 (mutant MK6 restores the verbatim short-circuit).
 Background off (never under high contrast): the container paints transparent and inks resolve as Automatic against
 the host page; default marks and chrome are held at 3:1 / 1.3:1 by `src/markContrast.ts` (fill off only). The mock
 host's `paletteForeground` and `--extra` (render.py) let the cases set the page ink and a segment.
