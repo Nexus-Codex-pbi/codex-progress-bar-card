@@ -15,6 +15,14 @@ screenshot ~48.6 px). SEGOE stands in for Segoe UI with Liberation Sans scaled t
       rows 7 -> 4 and pitch 35 -> 56 at 310 -> 320. Needs a ruling (the short form is entered only below 4 natural
       rows, which keeps 760x400 as certified); run with --only L3, not in the default run.
 
+  L5  Desktop round 8 (owner 2026-11-24, "keep 760x400 and move the switch point up"): 320 wide, the compact list
+      stays through 360 high and the full list (headers, natural rows) returns at 380 (it returned at 320); 760x400
+      draws 4 whole natural rows with the headers, as certified.
+  I1  Desktop round 8 (owner rule 2026-11-23): under forced Dark / Light every card-level TEXT colour the author set
+      (title, category, values, label) goes through forcedInk at 4.5:1 on the surface it sits on: #101018 on Dark and
+      #f5f5f5 on Light are replaced, #e8a33d on Dark is kept; a status (zone) colour #2e7d32 / #c62828 keeps its hue on
+      the percentage text (within 3 deg, >= 4.5:1) while the bar (a mark) is drawn in it; Automatic draws #101018 as set.
+
 Usage: PBC_OUT=<dir with bundle/visual.js> python3 tests/desktop3_cases.py [--only L1,L2]
 """
 import argparse
@@ -60,7 +68,7 @@ PROBE = """() => { const s = document.createElement('span'); s.style.cssText = '
   return {digit: +g.measureText('0123456789').width.toFixed(1) / 10, box}; }"""
 
 
-def view(browser, w, h, mode='standards', segoe=True):
+def view(browser, w, h, mode='standards', segoe=True, objects=None, page_js=None):
     ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, reduced_motion='reduce')
     page = ctx.new_page()
     page.set_content(scrollbars.QUIRKS if mode == 'quirks' else scrollbars.STANDARDS)
@@ -72,12 +80,14 @@ def view(browser, w, h, mode='standards', segoe=True):
     page.add_script_tag(path=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
     page.add_script_tag(path=str(HERE / 'host.js'))
     page.add_script_tag(path=str(HERE / 'normalize.js'))
-    cfg = render.deep_merge({'width': w, 'height': h, 'rows': scrollbars.sample_rows(), 'objects': OWNER, 'strings': render.strings()},
-                            render.THEMES['light'])
+    cfg = render.deep_merge({'width': w, 'height': h, 'rows': scrollbars.sample_rows(), 'objects': render.deep_merge(OWNER, objects or {}),
+                             'strings': render.strings()}, render.THEMES['light'])
     page.evaluate('c => PBC.mountVisual(c)', cfg)
     page.evaluate('PBC.settle()')
     out = page.evaluate(SCAN)
     out['probe'] = probe
+    if page_js:
+        out['js'] = page.evaluate(page_js)
     ctx.close()
     return out
 
@@ -166,11 +176,90 @@ def l4(browser):
     return bad
 
 
+def l5(browser):
+    """Desktop round 8: the switch point moved up at 320 wide (compact through 360, full from 380); 760x400 as certified."""
+    bad, seen = [], []
+    for h in range(300, 421, 20):
+        r = view(browser, 320, h)
+        seen.append(f"{h}:{r['whole']}{'d' if r['dense'] else 'n'}{r['heads']}")
+        if h <= 360 and not r['dense']:
+            bad.append(f'320x{h}: full rows ({r["whole"]} whole, headers {r["heads"]}); want the compact list below 370')
+        if h >= 380 and (r['dense'] or not r['heads']):
+            bad.append(f'320x{h}: compact list (dense {r["dense"]}, headers {r["heads"]}); want the full list from 370')
+    r = view(browser, 760, 400)
+    if (r['whole'], r['dense'], r['heads']) != (4, False, 1):
+        bad.append(f'760x400: whole {r["whole"]} dense {r["dense"]} headers {r["heads"]}; want 4 natural rows with the headers (as certified)')
+    print('  L5 320 wide ' + ' '.join(seen) + f"; 760x400 {r['whole']}{'d' if r['dense'] else 'n'}{r['heads']}")
+    return bad
+
+
+INK_JS = """() => { const P = x => { const m = x && x.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const lum = c => { const t = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]; };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; };
+  const under = el => { const chain = []; for (let e = el; e; e = e.parentElement) chain.unshift(e); let bg = [255, 255, 255];
+    for (const e of chain) { const c = P(getComputedStyle(e).backgroundColor); if (c && c[3] > 0) bg = [0, 1, 2].map(i => c[i] * c[3] + bg[i] * (1 - c[3])); } return bg; };
+  const c = document.querySelector('.progress-bar-card-container'); const out = [];
+  for (const e of c.querySelectorAll('*')) { if (!e.getClientRects().length) continue;
+    if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    const ink = getComputedStyle(e).color; out.push({cls: e.className || e.parentElement.className, text: e.textContent.trim().slice(0, 16), ink, r: cr(P(ink), under(e))}); }
+  const fills = [...c.querySelectorAll('.progress-fill')].map(f => getComputedStyle(f).backgroundImage + ' ' + getComputedStyle(f).backgroundColor);
+  return {texts: out, fills}; }"""
+
+
+def i1(browser):
+    """Desktop round 8 (owner rule 2026-11-23): forced-mode text inks on the owner's sample at 400x250 and 760x400."""
+    import colorsys
+    bad, seen = [], []
+
+    def rgb(h):
+        return 'rgb(%d, %d, %d)' % tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+    def hue(s):
+        v = [int(x) / 255 for x in s[s.index('(') + 1:s.index(')')].split(',')[:3]]
+        return colorsys.rgb_to_hls(*v)[0] * 360
+
+    def inks(c):
+        return {'titleSettings': {'titleColor': {'solid': {'color': c}}},
+                'valueSettings': {'categoryColor': {'solid': {'color': c}}, 'valuesColor': {'solid': {'color': c}}, 'labelColor': {'solid': {'color': c}}}}
+    for w, h in ((400, 250), (760, 400)):
+        for mode, c, kept in (('dark', '#101018', False), ('light', '#f5f5f5', False), ('dark', '#e8a33d', True)):
+            r = view(browser, w, h, objects=render.deep_merge(inks(c), {'codexTheme': {'mode': mode}}), page_js=INK_JS)['js']
+            n_set = sum(1 for t in r['texts'] if t['ink'] == rgb(c))
+            low = [f"{t['cls']} '{t['text']}' {t['ink']} {t['r']}" for t in r['texts'] if t['r'] < 4.5]
+            if kept and n_set == 0:
+                bad.append(f'{w}x{h} {mode} {c}: no text kept as set (it reads)')
+            if not kept and n_set:
+                bad.append(f'{w}x{h} {mode} {c}: {n_set}/{len(r["texts"])} texts still painted as set')
+            if low:
+                bad.append(f'{w}x{h} {mode} {c}: below 4.5:1 {low[:4]}')
+            seen.append(f'{w}x{h} {mode} {c}: {n_set}/{len(r["texts"])} as set, inks {sorted({t["ink"] for t in r["texts"]})[:3]}')
+        r = view(browser, w, h, objects=inks('#101018'), page_js=INK_JS)['js']
+        if not sum(1 for t in r['texts'] if t['ink'] == rgb('#101018')):
+            bad.append(f'{w}x{h} Automatic: #101018 not drawn as set')
+        zones = {'zoneSettings': {'safeColor': {'solid': {'color': '#2e7d32'}}, 'warningColor': {'solid': {'color': '#8a5a00'}}, 'dangerColor': {'solid': {'color': '#c62828'}}}, 'codexTheme': {'mode': 'dark'}}
+        zc = ('#2e7d32', '#8a5a00', '#c62828')
+        r = view(browser, w, h, objects=zones, page_js=INK_JS)['js']
+        pct = [t for t in r['texts'] if t['text'].endswith('%') and t['ink'] not in [rgb(z) for z in zc]]
+        hued = [t for t in r['texts'] if t['text'].endswith('%')]
+        for t in hued:
+            dh = min(min(abs(hue(t['ink']) - hue(rgb(z))), 360 - abs(hue(t['ink']) - hue(rgb(z)))) for z in zc)
+            if dh > 3 or t['r'] < 4.5:
+                bad.append(f"{w}x{h} dark zones: percentage {t['text']} {t['ink']} (hue off {dh:.1f}, {t['r']}:1)")
+        if not hued or not pct:
+            bad.append(f'{w}x{h} dark zones: {len(hued)} percentage texts, {len(pct)} moved off the zone colour')
+        if not any(rgb(z) in f for z in zc for f in r['fills']):
+            bad.append(f"{w}x{h} dark zones: no bar drawn in a zone colour {sorted(set(r['fills']))[:3]}")
+        seen.append(f"{w}x{h} dark zones: pct inks {sorted({t['ink'] for t in hued})} fills {sorted(set(r['fills']))[:3]}")
+    print('  I1 ' + '; '.join(seen))
+    return bad
+
+
 CASES = {'L1': ('320x200 List in Desktop\'s fonts shows at least 4 of 8 whole rows', l1),
          'L2': ('320 wide, 200..400, the short (dense) list: whole rows never fall, one pitch, never stretched; the next row shows cut', l2),
          'L3': ('320 wide, 200..400 across the headers\' return: whole rows never fall and one pitch (needs a ruling; not in the default run)', l3),
-         'L4': ('280..800 wide at 200/240/260/340/400 high: a wider card never shows fewer whole rows (needs a ruling; not in the default run)', l4)}
-DEFAULT = ['L1', 'L2']
+         'L4': ('280..800 wide at 200/240/260/340/400 high: a wider card never shows fewer whole rows (needs a ruling; not in the default run)', l4),
+         'I1': ('forced Dark / Light: author text colours through forcedInk at 4.5:1 on their surface; zone colours keep their hue on the percentage', i1)}
+DEFAULT = ['L1', 'L2', 'I1']
 
 
 def main():

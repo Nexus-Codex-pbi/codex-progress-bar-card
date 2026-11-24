@@ -137,9 +137,8 @@ mutate r3-f5-pane-unwired $V '                slice.altConstantSelector = undefi
 mutate r3-f6-authorset-false $V 'return !!saved && !!value;' 'return false && !!saved && !!value;' 'FAIL A .*/(title|track|category|label|values-pair)/' $FX --only A
 mutate r3-f6-background-replaced $V 'if (codex.mode !== "auto" && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'if (false && this.authorSet("background", "backgroundColor", bgHex, "#ffffff")) {' 'FAIL A .*/background/' $FX --only A
 mutate r3-f6-background-invisible $V 'const pct = savedPct ? bgTransparencyPct : codex.transparencyPct;' 'const pct = savedPct ? bgTransparencyPct : bgTransparencyPct;' 'FAIL A .*/background-unsaved-transparency/' $FX --only A
-mutate r3-f6-defaults-raw $V '        if (authorSet) return userHex;
-        return forcedInk(' '        if (true || authorSet) return userHex;
-        return forcedInk(' 'DIFFERS D ' $FX --only D
+mutate r3-f6-defaults-raw $V '        return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' '        if (true || authorSet) return userHex;
+        return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' 'DIFFERS D ' $FX --only D
 # finding 8: retired in review 3 (r3-f8-no-hold, r3-f8-always-compact): the tick hold is withdrawn; r4-ticks-cost-row below
 # finding 7: the registered corrections go stale when the fix is undone (and nothing else may differ)
 # review 3: with the fit undone the overrun cases also fit corner-accent-small-cards (small cards), unlisted there -> unregistered
@@ -229,6 +228,9 @@ mutate r7-D3-2-rows-share-height $V '        if (shareRows && k < lines.length &
 mutate r7-D3-3-window-past-card $V '            if (over > 0) {
                 set = Math.max(wholeSet, set - over);' '            if (over > 0 && !over) {
                 set = Math.max(wholeSet, set - over);' 'S1 div' $SB title-long/320x240
+# ---- Desktop round 8 (owner rule 2026-11-23 and the List switch point, owner 2026-11-24) ----
+mutate d8-author-verbatim-restored $V '        return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' '        if (authorSet) return userHex;
+        return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' 'I1 FAIL' $D3 I1
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"
