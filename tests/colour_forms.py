@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import itertools
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -97,8 +98,9 @@ def main():
     ap.add_argument('--bundle', default=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
     args = ap.parse_args()
     bundle = Path(args.bundle)
-    print(f'BUNDLE {bundle} sha256 {hashlib.sha256(bundle.read_bytes()).hexdigest()}')
+    print(f'BUNDLE {bundle} sha256 {hashlib.sha256(bundle.read_bytes()).hexdigest()}', flush=True)
     ok = total = 0
+    t0 = time.time()
     lines, errors, failed_cases = [], [], set()
     with sync_playwright() as runner:
         browser = scrollbars.launch(runner)
@@ -109,7 +111,11 @@ def main():
             page.add_script_tag(path=str(bundle))
             page.add_script_tag(path=str(HERE / 'host.js'))
             page.add_script_tag(path=str(HERE / 'normalize.js'))
-            for name, build in cases():
+            for i, (name, build) in enumerate(cases()):
+                # desk18: the run used to print nothing until its last render (about 5,900 renders on two pages), so a
+                # run stopped by its caller left an empty log; a progress line every 10 cases says how far it got.
+                if i % 10 == 0:
+                    print(f'  progress {mode} case {i} ({name}) {ok}/{total} identical so far, {time.time() - t0:.0f} s', flush=True)
                 for hexc, forms in COLOURS.items():
                     page.evaluate(MOUNT, build(hexc))
                     want = page.evaluate('pbcSerialize()')
