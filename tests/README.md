@@ -310,3 +310,14 @@ wider card shows 4 natural rows. Two rules were built and measured (Segoe stand-
   200..420, but 760x400 moves from 4 natural rows (scrolling, headers and axis) to all 8 dense rows (no scroller,
   headers and axis shed), which the certified look forbids.
 No rule keeps 760x400 at 4 natural rows and holds both L3 and L4: a card at 760x310 shows 7 dense rows.
+
+## Desktop 24c: wide List parity
+
+`python3 tests/desktop3_cases.py --only L5` asserts the 320×360 compact / 320×380 full transition,
+and one inner scroller with five naturally pitched visible whole rows and the axis below the fold but
+reachable at 760×400. L5 also checks explicit `kg` once per visible reading and no implicit unit
+in both sizes. If a separate certified 685abea bundle is prepared at
+`$PBC_OUT/cert/bundle/visual.js`, L5 compares exact whole-row/cue count and pitch against it on
+the same data, fonts and viewport. The test deliberately checks the in-flow axis, not merely
+its presence in the DOM. `scrollbars.py` applies the independent clip, one-scrollbar,
+reachable-last-row and signature-clearance checks to wider overflowing fixtures.

@@ -158,7 +158,8 @@ CHECK_JS = r"""(args) => {
   let cueRow = null;  // the one cut last row allowed as the scroll cue (S2), exempted by S3
   // S2: the registered scroller
   if (reg) {
-    const rows = Array.from(reg.querySelectorAll(':scope > .progress-row, :scope > [data-pbc-row]'));
+    const wide = reg.getAttribute('data-pbc-scroller') === 'wide-list';
+    const rows = Array.from(reg.querySelectorAll(wide ? '.progress-rows > .progress-row' : ':scope > .progress-row, :scope > [data-pbc-row]'));
     const ox = reg.scrollWidth - reg.clientWidth, oy = reg.scrollHeight - reg.clientHeight;
     if (ox > 0) problems.push(`S2 scroller scrolls sideways (${reg.scrollWidth} > ${reg.clientWidth})`);
     if (getComputedStyle(reg).overflowY === 'scroll' || getComputedStyle(reg).overflowX === 'scroll') problems.push('S2 scroller uses overflow:scroll (a track painted whether or not rows overflow)');
@@ -166,10 +167,13 @@ CHECK_JS = r"""(args) => {
     const top0 = reg.scrollTop;
     const ratio = reg.offsetHeight ? rr.height / reg.offsetHeight : 1;  // a scaled-down card draws page px < layout px
     const extent = rows.length ? (rows[rows.length - 1].getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top) / ratio : 0;
-    if (oy > 0 && extent <= reg.clientHeight) problems.push(`S2 scroller scrolls ${oy}px but its rows (${extent.toFixed(1)}px) fit its ${reg.clientHeight}px`);
+    if (!wide && oy > 0 && extent <= reg.clientHeight) problems.push(`S2 scroller scrolls ${oy}px but its rows (${extent.toFixed(1)}px) fit its ${reg.clientHeight}px`);
     if (oy <= 0) problems.push(`S2 registered scroller has nothing to scroll (${reg.scrollHeight}/${reg.clientHeight}px)`);
-    const positions = new Set([0, reg.scrollHeight - reg.clientHeight]);
-    for (const r of rows) positions.add(r.offsetTop - reg.firstElementChild.offsetTop);
+    const positions = new Set([0]);
+    if (!wide) {
+      positions.add(reg.scrollHeight - reg.clientHeight);
+      for (const r of rows) positions.add(r.offsetTop - reg.firstElementChild.offsetTop);
+    }
     const visTop = rr.top + reg.clientTop * ratio, visBottom = visTop + reg.clientHeight * ratio, tol = 0.5 * ratio;
     // Desktop round 4 (coordinator ruling desk6, the owner's rule, as Power BI's table): ONE partly cut last row is the
     // scroll cue: the row just below the last whole row, cut by the window's BOTTOM edge only (its top inside the
@@ -192,7 +196,17 @@ CHECK_JS = r"""(args) => {
     // fix round 5 P8b: the end of the scroll lands on a row boundary (the fit picks the whole-line height for this;
     // a height that keeps the gap after the last whole line leaves the window ending a gap short of a row top, which
     // the cut check above cannot see because no row is cut)
-    if (oy > 0 && rows.length) {
+    if (wide) {
+      const heading = reg.querySelector('.pbc-phead'), last = rows.at(-1);
+      const caption = Array.from(reg.querySelectorAll('div')).find(e => !e.childElementCount && e.textContent === '% OF TARGET');
+      const hp = heading?.getBoundingClientRect(), first = rows[0]?.getBoundingClientRect();
+      if (!first || !hp || hp.bottom > first.top + tol || getComputedStyle(reg).scrollSnapType !== 'none')
+        problems.push('S2 wide List lacks in-flow heading/rows or unexpectedly snaps');
+      reg.scrollTop = reg.scrollHeight;
+      const ca = caption?.getBoundingClientRect(), la = last?.getBoundingClientRect();
+      if (!ca || !la || ca.top < la.bottom - tol || ca.bottom > visBottom + tol || la.bottom > visBottom + tol)
+        problems.push('S2 wide List final row and in-flow axis are not reachable at scroll end');
+    } else if (oy > 0 && rows.length) {
       reg.scrollTop = reg.scrollHeight;
       const end = reg.scrollTop, base = rows[0].offsetTop;
       let near = Infinity;

@@ -17,7 +17,7 @@ screenshot ~48.6 px). SEGOE stands in for Segoe UI with Liberation Sans scaled t
 
   L5  Desktop round 8 (owner 2026-11-24, "keep 760x400 and move the switch point up"): 320 wide, the compact list
       stays through 360 high and the full list (headers, natural rows) returns at 380 (it returned at 320); 760x400
-      draws 4 whole natural rows with the headers, as certified.
+      keeps a certified-style viewport: more natural rows are initially visible with the axis below the fold.
   I1  Desktop round 8 (owner rule 2026-11-23): under forced Dark / Light every card-level TEXT colour the author set
       (title, category, values, label) goes through forcedInk at 4.5:1 on the surface it sits on: #101018 on Dark and
       #f5f5f5 on Light are replaced, #e8a33d on Dark is kept; a status (zone) colour #2e7d32 / #c62828 keeps its hue on
@@ -50,14 +50,29 @@ SCAN = """() => {
   const c = document.querySelector('.progress-bar-card-container');
   const rows = Array.from(c.querySelectorAll('.progress-row')).filter(r => r.style.display !== 'none');
   const wrap = rows.length ? rows[0].parentElement : null;
-  const wb = wrap.getBoundingClientRect();
+  const clip = c.querySelector('.pbc-wide-list') || (wrap.matches('[data-pbc-scroller]') ? wrap : c);
+  const wb = clip.getBoundingClientRect();
+  const vpTop = wb.top + clip.clientTop, vpBottom = vpTop + clip.clientHeight;
+  const caption = Array.from(c.querySelectorAll('div')).find(e => e.childElementCount === 0 && e.textContent === '% OF TARGET');
+  const axis = caption?.previousElementSibling;
+  const axisBox = axis?.getBoundingClientRect();
+  const wide = clip.classList.contains('pbc-wide-list');
+  const af = axis?.closest('[data-pbc-scroller]') || c;
+  const afTop = af.getBoundingClientRect().top + af.clientTop, afBottom = afTop + af.clientHeight;
+  const axisInitiallyVisible = !!axisBox?.height && axisBox.top < afBottom - 0.5 && axisBox.bottom > afTop + 0.5;
   const rb = rows.map(r => r.getBoundingClientRect());
-  const whole = rb.filter(b => b.top >= wb.top - 0.5 && b.bottom <= wb.bottom + 0.5).length;
-  const cut = rb.filter(b => b.top < wb.bottom - 0.5 && b.bottom > wb.bottom + 0.5).length;
+  const whole = rb.filter(b => b.top >= vpTop - 0.5 && b.bottom <= vpBottom + 0.5).length;
+  const cut = rb.filter(b => b.top < vpBottom - 0.5 && b.bottom > vpBottom + 0.5).length;
   // each row's own content height: the row with no min-height and no fixed height (restored at once)
   const own = rows.slice(0, 2).map(r => { const st = r.getAttribute('style'); r.style.minHeight = '0px'; r.style.removeProperty('height');
     const h = r.getBoundingClientRect().height; r.setAttribute('style', st); return h; });
-  return {whole, cut, pitch: rb.length > 1 ? +(rb[1].top - rb[0].top).toFixed(2) : null, rowH: +rb[0].height.toFixed(2),
+  const values = rows.map(r => Array.from(r.querySelectorAll('div')).find(e => e.childElementCount === 0 && e.textContent.includes(' / '))?.textContent || '');
+  const nested = c.querySelectorAll('[data-pbc-scroller]').length;
+  const outerOverflow = c.scrollHeight - c.clientHeight;
+  clip.scrollTop = clip.scrollHeight;
+  const axisAtEnd = axis?.getBoundingClientRect();
+  const axisReachable = !!axisAtEnd?.height && axisAtEnd.top >= afTop - 0.5 && axisAtEnd.bottom <= afBottom + 0.5;
+  return {whole, cut, wide, nested, outerOverflow, axisInitiallyVisible, axisReachable, values, pitch: rb.length > 1 ? +(rb[1].top - rb[0].top).toFixed(2) : null, rowH: +rb[0].height.toFixed(2),
           own: +Math.max(...own).toFixed(2), heads: Array.from(c.querySelectorAll('.pbc-phead')).filter(e => e.getClientRects().length).length,
           // the natural row carries the Row height floor (48 px by default); the dense row does not
           dense: rows[0].style.minHeight !== '48px', window: +wb.height.toFixed(2)};
@@ -68,7 +83,7 @@ PROBE = """() => { const s = document.createElement('span'); s.style.cssText = '
   return {digit: +g.measureText('0123456789').width.toFixed(1) / 10, box}; }"""
 
 
-def view(browser, w, h, mode='standards', segoe=True, objects=None, page_js=None):
+def view(browser, w, h, mode='standards', segoe=True, objects=None, page_js=None, bundle=None):
     ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1, reduced_motion='reduce')
     page = ctx.new_page()
     page.set_content(scrollbars.QUIRKS if mode == 'quirks' else scrollbars.STANDARDS)
@@ -77,7 +92,7 @@ def view(browser, w, h, mode='standards', segoe=True, objects=None, page_js=None
         page.add_style_tag(content=SEGOE)
         page.evaluate("""async () => { await document.fonts.load('400 16px "Segoe UI"'); await document.fonts.load('700 16px "Segoe UI"'); }""")
         probe = page.evaluate(PROBE)
-    page.add_script_tag(path=str(render.OUT_ROOT / 'bundle' / 'visual.js'))
+    page.add_script_tag(path=str(bundle or render.OUT_ROOT / 'bundle' / 'visual.js'))
     page.add_script_tag(path=str(HERE / 'host.js'))
     page.add_script_tag(path=str(HERE / 'normalize.js'))
     cfg = render.deep_merge({'width': w, 'height': h, 'rows': scrollbars.sample_rows(), 'objects': render.deep_merge(OWNER, objects or {}),
@@ -187,9 +202,26 @@ def l5(browser):
         if h >= 380 and (r['dense'] or not r['heads']):
             bad.append(f'320x{h}: compact list (dense {r["dense"]}, headers {r["heads"]}); want the full list from 370')
     r = view(browser, 760, 400)
-    if (r['whole'], r['dense'], r['heads']) != (4, False, 1):
-        bad.append(f'760x400: whole {r["whole"]} dense {r["dense"]} headers {r["heads"]}; want 4 natural rows with the headers (as certified)')
-    print('  L5 320 wide ' + ' '.join(seen) + f"; 760x400 {r['whole']}{'d' if r['dense'] else 'n'}{r['heads']}")
+    if r['whole'] < 5 or r['dense'] or not r['heads']:
+        bad.append(f'760x400 must show at least five natural whole rows, with headers: {r}')
+    if not r['wide'] or r['nested'] != 1 or r['outerOverflow'] != 0 or r['axisInitiallyVisible'] or not r['axisReachable']:
+        bad.append(f'760x400 must use a single inner viewport, axis below the fold and reachable: {r}')
+    explicit = {'valueSettings': {'valueUnit': 'kg'}}
+    for w, h in ((760, 400), (320, 360), (320, 380)):
+        saved = view(browser, w, h, objects=explicit)
+        if len(saved['values']) != 8 or not all(v.endswith(' kg') and v.count('kg') == 1 for v in saved['values']):
+            bad.append(f'{w}x{h} explicit kg not exactly once per reading: {saved["values"]}')
+        unset = view(browser, w, h)
+        if len(unset['values']) != 8 or not all(v and 'kg' not in v for v in unset['values']):
+            bad.append(f'{w}x{h} absent unit must not fabricate kg: {unset["values"]}')
+    cert = render.OUT_ROOT / 'cert' / 'bundle' / 'visual.js'
+    if cert.is_file():
+        t = view(browser, 760, 400, bundle=cert)
+        if (r['whole'], r['cut'], r['pitch']) != (t['whole'], t['cut'], t['pitch']):
+            bad.append(f'wide geometry differs from certified: current {r["whole"],r["cut"],r["pitch"]}, certified {t["whole"],t["cut"],t["pitch"]}')
+        if t['axisInitiallyVisible'] or not t['axisReachable']:
+            bad.append(f'certified fixture did not isolate the required scrolling axis: {t}')
+    print('  L5 320 wide ' + ' '.join(seen) + f"; 760x400 {r['whole']} whole + {r['cut']} cue, axis {r['axisInitiallyVisible']}→{r['axisReachable']}")
     return bad
 
 

@@ -81,8 +81,11 @@ const SHORT_ROWS = 4;
 /** Desktop round 8 (owner 2026-11-24, "move the switch point up"): the card height (px) from which an overflowing
  *  List shows its full rows with the headers and the axis; below it the compact list stays unless the full rows show as
  *  many whole rows. Between the 360 and 380 px steps, so the owner's 320-wide List switches at 360 -> 380 (was
- *  300 -> 320); 760x400 is above it and draws as certified. */
+ *  300 -> 320). */
 const LIST_FULL_MIN_H = 370;
+/** A full-width List has room to keep the authored columns and full 7-tick axis in document flow.
+ *  Keep this separate from the narrow-height switch: a 320-wide List still uses the compact/fit path. */
+const LIST_WIDE_MIN_W = 640;
 
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
@@ -865,10 +868,51 @@ export class Visual implements IVisual {
         return lines;
     }
 
+    /** On a spacious, overflowing List, preserve the certified in-flow header, rows and axis in one
+     *  scroll viewport. In particular the axis does not reserve height above remaining rows. Keep
+     *  the root and painted signature stationary; no nested list scroller or hard-coded row count. */
+    private fitWideList(card: HTMLElement): void {
+        const viewport = document.createElement("div");
+        viewport.className = "pbc-wide-list";
+        viewport.setAttribute("data-pbc-scroller", "wide-list");
+        viewport.tabIndex = 0;
+        viewport.setAttribute("role", "region");
+        viewport.setAttribute("aria-label", "Scroll progress bars");
+        for (const child of Array.from(card.children)) {
+            if (!child.classList.contains("codex-card-signature")) viewport.appendChild(child);
+        }
+        card.prepend(viewport);
+        const strip = viewport.offsetWidth - viewport.clientWidth;
+        if (strip > 0) {
+            const box = viewport.getBoundingClientRect();
+            let right = 0, bottom = 0;
+            for (const stroke of this.signatureStrokes()) {
+                if (stroke.left >= box.right || stroke.right <= box.right - strip
+                    || stroke.top >= box.bottom || stroke.bottom <= box.top) continue;
+                const inward = box.right - stroke.left, lift = box.bottom - stroke.top;
+                if (stroke.top > box.top && lift < inward) bottom = Math.max(bottom, lift);
+                else right = Math.max(right, inward);
+            }
+            if (right > 0) viewport.style.marginRight = `${Math.ceil(right)}px`;
+            if (bottom > 0) viewport.style.marginBottom = `${Math.ceil(bottom)}px`;
+        }
+        if (viewport.scrollHeight <= viewport.clientHeight) {
+            viewport.removeAttribute("data-pbc-scroller");
+            viewport.removeAttribute("tabindex");
+            viewport.removeAttribute("role");
+            viewport.removeAttribute("aria-label");
+        }
+    }
+
     private fitRows(rowsWrap: HTMLElement, gridlines: HTMLElement | null, sheddable: (HTMLElement | null)[]): void {
         const c = this.container;
         const title = this.fitTitle();
         if (c.scrollHeight <= c.clientHeight) return;
+        if (this.layoutMode === "list" && !this.compactRows
+            && this.target.clientWidth >= LIST_WIDE_MIN_W && this.target.clientHeight >= LIST_FULL_MIN_H) {
+            this.fitWideList(c);
+            return;
+        }
         const rows = Array.from(rowsWrap.children).filter((e): e is HTMLElement => e.classList.contains("progress-row") && (e as HTMLElement).style.display !== "none");
         if (!rows.length) return;
         // visual lines (a grid line holds several rows) as [top, bottom] in layout px from the row list's top,
@@ -917,7 +961,7 @@ export class Visual implements IVisual {
         // Desktop round 8 (owner 2026-11-24, "keep 760x400 [as certified] and move the switch point up"): below
         // LIST_FULL_MIN_H an overflowing list with its headers or axis keeps the compact list unless the full rows show
         // at least as many whole rows; the full list with headers and axis returns from that height (320 wide: at
-        // 360 -> 380 high, where it was 300 -> 320). 760x400 is above it and unchanged.
+        // 360 -> 380 high, where it was 300 -> 320). The spacious wide-overflow case was handled above.
         const cardH = this.target.clientHeight || c.offsetHeight;
         const hasChrome = sheddable.slice(0, 3).some((p) => !!p && p.isConnected && p.style.display !== "none");
         const shortCard = cardH < LIST_FULL_MIN_H && hasChrome && wholeLines() < lines.length;
