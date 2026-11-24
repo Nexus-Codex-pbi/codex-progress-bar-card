@@ -78,6 +78,11 @@ const MIN_TRACK_WIDTH = 80;
 /** Desktop fix rounds 1-2: a list showing fewer whole lines than this sheds its chrome and densifies rows, showing at
  *  most this many (round 2: 4, so the count never falls where the full list shows 3; 760x400 shows 4, unchanged). */
 const SHORT_ROWS = 4;
+/** Desktop round 8 (owner 2026-11-24, "move the switch point up"): the card height (px) from which an overflowing
+ *  List shows its full rows with the headers and the axis; below it the compact list stays unless the full rows show as
+ *  many whole rows. Between the 360 and 380 px steps, so the owner's 320-wide List switches at 360 -> 380 (was
+ *  300 -> 320); 760x400 is above it and draws as certified. */
+const LIST_FULL_MIN_H = 370;
 
 /** Review 2 finding 2: does the model's formatted text already print the saved unit? The unit is trimmed and matched
  *  case-sensitively at either end of the number (a sign or accounting parentheses set aside). A unit made only of
@@ -909,8 +914,15 @@ export class Visual implements IVisual {
         // title still goes only when not one line fits (below).
         const wholeLines = (): number => lines.filter((l) => l.bottom <= avail + 0.01).length;
         const want = Math.min(lines.length, SHORT_ROWS);
+        // Desktop round 8 (owner 2026-11-24, "keep 760x400 [as certified] and move the switch point up"): below
+        // LIST_FULL_MIN_H an overflowing list with its headers or axis keeps the compact list unless the full rows show
+        // at least as many whole rows; the full list with headers and axis returns from that height (320 wide: at
+        // 360 -> 380 high, where it was 300 -> 320). 760x400 is above it and unchanged.
+        const cardH = this.target.clientHeight || c.offsetHeight;
+        const hasChrome = sheddable.slice(0, 3).some((p) => !!p && p.isConnected && p.style.display !== "none");
+        const shortCard = cardH < LIST_FULL_MIN_H && hasChrome && wholeLines() < lines.length;
         let shareRows = false;
-        if (this.layoutMode !== "grid" && wholeLines() < want) {
+        if (this.layoutMode !== "grid" && (wholeLines() < want || shortCard)) {
             // Desktop fix round 2 (rows never fall as the card grows): the list first takes its best count, the
             // dense rows with the axis and the headers both gone; the headers, then the axis, come back (rows at
             // their natural height) only where that still shows that count.
@@ -937,8 +949,11 @@ export class Visual implements IVisual {
                 lines = dense ? this.densify(rows, measure, () => avail) : measure();
                 return wholeLines();
             };
-            const best = Math.min(want, layout([], true));
-            const kept = [[...heads, ...axis], heads].find((on) => on.length && layout(on, false) >= best) ?? (layout([], true), []);
+            const denseCount = layout([], true);
+            const best = Math.min(want, denseCount);
+            // Desktop round 8: below LIST_FULL_MIN_H the full rows must show as many whole rows as the compact list
+            const need = shortCard ? Math.max(best, denseCount) : best;
+            const kept = [[...heads, ...axis], heads].find((on) => on.length && layout(on, false) >= need) ?? (layout([], true), []);
             shareRows = !kept.length;
             for (const p of [...heads, ...axis]) {
                 if (kept.includes(p)) continue;

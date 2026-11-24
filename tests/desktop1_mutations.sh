@@ -231,6 +231,7 @@ mutate r7-D3-3-window-past-card $V '            if (over > 0) {
 # ---- Desktop round 8 (owner rule 2026-11-23 and the List switch point, owner 2026-11-24) ----
 mutate d8-author-verbatim-restored $V '        return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' '        if (authorSet) return userHex;
         return forcedInk(userHex, modeDefaultHex, codex, !authorSet, surfaceHex ?? codex?.surfaceHex);' 'I1 FAIL' $D3 I1
+mutate d8-list-floor-removed $V 'const shortCard = cardH < LIST_FULL_MIN_H && hasChrome' 'const shortCard = false && cardH < LIST_FULL_MIN_H && hasChrome' 'L5 FAIL' $D3 L5
 node "$HERE/build.cjs" >/dev/null 2>&1
 [ -z "$(git status --porcelain -- src capabilities.json style)" ] && echo "tree clean after mutations" || { echo "TREE DIRTY"; harness=$((harness + 1)); }
 echo "DESKTOP1 MUTATIONS: $caught/$total caught; $survived survived; harness errors $harness"

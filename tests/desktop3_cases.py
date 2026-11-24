@@ -258,8 +258,9 @@ CASES = {'L1': ('320x200 List in Desktop\'s fonts shows at least 4 of 8 whole ro
          'L2': ('320 wide, 200..400, the short (dense) list: whole rows never fall, one pitch, never stretched; the next row shows cut', l2),
          'L3': ('320 wide, 200..400 across the headers\' return: whole rows never fall and one pitch (needs a ruling; not in the default run)', l3),
          'L4': ('280..800 wide at 200/240/260/340/400 high: a wider card never shows fewer whole rows (needs a ruling; not in the default run)', l4),
+         'L5': ('320 wide: the compact list through 360 high, the full list from 380 (switch moved up); 760x400 as certified', l5),
          'I1': ('forced Dark / Light: author text colours through forcedInk at 4.5:1 on their surface; zone colours keep their hue on the percentage', i1)}
-DEFAULT = ['L1', 'L2', 'I1']
+DEFAULT = ['L1', 'L2', 'L5', 'I1']
 
 
 def main():
