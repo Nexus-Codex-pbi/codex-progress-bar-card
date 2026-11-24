@@ -141,7 +141,9 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
 - Item 1 (`fitLedStrips`): a strip whose blocks run past its track (high contrast: each unlit block's 1 px border is
   width flex cannot shrink) trades the unlit blocks' border for an inset ring (a baseline when a block is under 3 px).
   A strip that fits keeps today's DOM. Gate rule S5 (every LED block inside its track) over `led-hc-list` /
-  `led-hc-grid` (60 rows lit 0/1/all) x padding 0/8/16/32.
+  `led-hc-grid` (60 rows lit 0/1/all) x padding 0/8/16/32. `python3 tests/hc_led_tolerance.py` checks that
+  the wide certified fixture keeps identical DOM and pixels at S5's half-layout-pixel tolerance, and
+  disables the production fit in separate renders to show that it still repairs a genuinely overflowing strip.
 - Item 2 (`fitEmptyState`): a non-chart state that fits keeps today's DOM. Otherwise it gets `role="note"` and the full
   explanation as its accessible name, then steps until it fits: compact panel, no icon, a one-line short message
   (ellipsis, the full message as tooltip), title shed (card aria-label), panel padding 0, no visible message. Both

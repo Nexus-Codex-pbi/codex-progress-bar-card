@@ -776,16 +776,18 @@ export class Visual implements IVisual {
      *  track and were clipped. Only a strip that overflows changes (a strip that fits keeps today's DOM): its
      *  unlit blocks trade the border (layout width) for an inset ring (paint only), or for a baseline when a
      *  block is too narrow for a ring to read as hollow beside a lit one. Measured at the final width (after
-     *  the scroller's scrollbar and any scale-down), in layout px. */
+     *  the scroller's scrollbar and any scale-down), using the same half-layout-pixel tolerance as gate S5:
+     *  flex rounding inside that tolerance should preserve the original border and rendered pixels. */
     private fitLedStrips(): void {
         for (const strip of this.ledStrips) {
             const blocks = Array.from(strip.children) as HTMLElement[];
             if (!strip.isConnected || !blocks.length) continue;
             const box = strip.getBoundingClientRect();
             const k = strip.offsetWidth ? box.width / strip.offsetWidth : 1;
+            const tolerance = 0.5 * k;
             const outside = (b: HTMLElement): boolean => {
                 const r = b.getBoundingClientRect();
-                return r.left < box.left - 0.01 * k || r.right > box.right + 0.01 * k;
+                return r.left < box.left - tolerance || r.right > box.right + tolerance;
             };
             // the blocks run left to right in one flex row, so only the first and the last can be outside the track
             // (fix round 5 P1: was every block of every strip, read one by one)
