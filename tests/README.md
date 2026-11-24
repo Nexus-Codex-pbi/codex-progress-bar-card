@@ -215,7 +215,7 @@ fits, the card is drawn at the height that holds one row and scaled down (CSS tr
   separately as `fit`; head-vs-main differences outside it must be the counter-reference's own registered verdicts.
 - `theme_cases.py` (carried A-D) vs e9c9023: A Automatic on a dark page paints #0d0d24 only when no Background colour
   was saved or rule-resolved (every other arm DOM-identical); B corner accent inside the card at three sizes under
-  156 px; C a colour saved equal to its default is kept (absent arms identical); D a default bar/LED mark reads >= 3:1
+  156 px and the 300x200 brackets identical (its rows were re-laid out on purpose by 32bea52, Fix 2); C a colour saved equal to its default is kept (absent arms identical); D a default bar/LED mark reads >= 3:1
   against the painted track from pixels wherever the Background is painted; at transparency 100 DOM-identical (OPEN
   count printed).
 - Item E `legacy_matrix.py`: every differing pair is saved (DOM + PNG) under `$PBC_OUT/legacy-matrix-diffs/` and

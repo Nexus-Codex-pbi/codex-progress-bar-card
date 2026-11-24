@@ -8,7 +8,7 @@
      colour (how Power BI hands a card-level fx rule result: resolved into the card objects), light page, forced
      Dark/Light/Neon, Show Background off, transparency 100, high contrast. Rows avoid the warning band so item D does
      not enter these arms.
-  B  corner accent arm = min(set size, max(12, floor(shorter inner side / 3))): 300x200 DOM-identical to e9c9023; at
+  B  corner accent arm = min(set size, max(12, floor(shorter inner side / 3))): 300x200 brackets identical to e9c9023; at
      three sizes under 156 px on the shorter side every bracket lies inside the card and the card has no scrollbar.
   C  a colour saved equal to its default counts as set: for each colour, saved-at-default vs absent, under Automatic
      (light and dark page) and forced Dark/Light/Neon, Keep report colours off and on. Absent arms are DOM-identical
@@ -311,8 +311,12 @@ def part_b(head, ref):
         a, b = head(cfg), ref(cfg)
         total += 1
         if (w, h) == (300, 200):
-            good = a['dom'] == b['dom']
-            detail = 'DOM identical to e9c9023' if good else 'DIFFERS from e9c9023'
+            # The rows below the brackets were re-laid out on purpose by 32bea52 (Fix 2: a short List densifies rows
+            # before rows drop), so whole-DOM identity no longer holds at this size; the brackets themselves must not move.
+            arm = max((max(e[4], e[5]) for e in a['sig']), default=0)
+            good = bool(a['sig']) and a['sig'] == b['sig'] and a['card'] == b['card']
+            detail = (f'{len(a["sig"])} bracket parts, longest {arm:.0f}px, '
+                      + ('identical to e9c9023' if good else f'DIFFER from e9c9023 {b["sig"]} vs head {a["sig"]}'))
         else:
             L, T, R, B = a['card']
             inside = all(x0 >= L - 0.5 and y0 >= T - 0.5 and x1 <= R + 0.5 and y1 <= B + 0.5 for x0, y0, x1, y1, *_ in a['sig'])
