@@ -143,6 +143,8 @@ export class Visual implements IVisual {
     // card is never resolved twice, and every renderer sees the same
     // surface/glow budget.
     private codex: ResolvedCodexTheme | null = null;
+    private allRows: BarRow[] = [];
+    private wildcardInkCache = new Map<string, string>();
     /** Show Background (suite roll 261116-fxb). Off (and not high contrast): no fill and no Codex surface; inks and
      *  chrome resolve as Automatic against the host page (`codex` above is then that Automatic resolution), and
      *  `markTheme` keeps the forced mode's token set for the target tick. On: markTheme === the ink theme. */
@@ -422,6 +424,8 @@ export class Visual implements IVisual {
             }
 
             const rows = this.parseData(dataView);
+            this.allRows = rows;
+            this.wildcardInkCache.clear();
             if (rows.length === 0) {
                 // both value roles bound and still no row: the fields hold no valid values (not "add the fields")
                 this.renderEmptyState(hc, this.rolesBound);
@@ -1559,18 +1563,22 @@ export class Visual implements IVisual {
         // pane value, a forced mode takes the mode default on an untouched
         // pane and keeps an explicit ink that still reads on the forced
         // surface. `forcedInk` is the only place that law lives.
-        const setCategoryColor = valueSettings.categoryColor.value?.value || "#1a1a1a";
+        const wcCategory = this.authorSet("valueSettings", "categoryColor", valueSettings.categoryColor.value?.value, "#1a1a1a")
+            ? "" : this.wildcardConstantInk("valueSettings", "categoryColor", codex);
+        const setCategoryColor = wcCategory || valueSettings.categoryColor.value?.value || "#1a1a1a";
         const adaptiveCategoryDefault = this.guardInk(
             setCategoryColor, this.inkOn(rowSurfaceHex, setCategoryColor), codex,
-            this.authorSet("valueSettings", "categoryColor", setCategoryColor, "#1a1a1a"), rowSurfaceHex);
+            !!wcCategory || this.authorSet("valueSettings", "categoryColor", setCategoryColor, "#1a1a1a"), rowSurfaceHex);
         const categoryColor = this.isHighContrast ? hcFg
-            : this.rowColor(row, "valueSettings", "categoryColor") ?? adaptiveCategoryDefault;
+            : (wcCategory ? null : this.rowColor(row, "valueSettings", "categoryColor")) ?? adaptiveCategoryDefault;
         const catFontSize = valueSettings.categoryFontSize.value > 0
             ? valueSettings.categoryFontSize.value : fontSize;
 
         const instanceObjects = row.objects;
-        const setValuesColor = valueSettings.valuesColor.value?.value || "#5e5d5a";
-        const valuesAuthorSet = this.authorSet("valueSettings", "valuesColor", setValuesColor, "#5e5d5a");
+        const wcValues = this.authorSet("valueSettings", "valuesColor", valueSettings.valuesColor.value?.value, "#5e5d5a")
+            ? "" : this.wildcardConstantInk("valueSettings", "valuesColor", codex);
+        const setValuesColor = wcValues || valueSettings.valuesColor.value?.value || "#5e5d5a";
+        const valuesAuthorSet = !!wcValues || this.authorSet("valueSettings", "valuesColor", setValuesColor, "#5e5d5a");
         const adaptiveValuesDefault = this.guardInk(
             setValuesColor, this.mutedOn(rowSurfaceHex), codex, valuesAuthorSet, rowSurfaceHex);
         // #819, pass 2 — ONE suite-wide fx test. A host-evaluated rule and a
@@ -1584,17 +1592,19 @@ export class Visual implements IVisual {
         // stuck on #5e5d5a over a dark report) stays fixed. True → the colour is
         // DATA: painted verbatim under every mode, never through forcedInk.
         const resolvedValuesColor = this.valuesColorHelper?.getColorForMeasure(instanceObjects, "valuesColor");
-        const valuesIsFx = isFxResolved(resolvedValuesColor, setValuesColor);
+        const valuesIsFx = !wcValues && isFxResolved(resolvedValuesColor, setValuesColor);
         const valuesInk = valuesIsFx ? resolvedValuesColor : adaptiveValuesDefault;
         const subValueColor = this.isHighContrast ? hcFg : valuesInk;
         const valFontSize = valueSettings.valuesFontSize.value > 0
             ? valueSettings.valuesFontSize.value : fontSize;
-        const setLabelColor = valueSettings.labelColor.value?.value || "#8a8985";
+        const wcLabel = this.authorSet("valueSettings", "labelColor", valueSettings.labelColor.value?.value, "#8a8985")
+            ? "" : this.wildcardConstantInk("valueSettings", "labelColor", codex);
+        const setLabelColor = wcLabel || valueSettings.labelColor.value?.value || "#8a8985";
         const adaptiveLabelDefault = this.guardInk(
             setLabelColor, this.mutedOn(rowSurfaceHex), codex,
-            this.authorSet("valueSettings", "labelColor", setLabelColor, "#8a8985"), rowSurfaceHex);
+            !!wcLabel || this.authorSet("valueSettings", "labelColor", setLabelColor, "#8a8985"), rowSurfaceHex);
         const labelColor = this.isHighContrast ? hcFg
-            : this.rowColor(row, "valueSettings", "labelColor") ?? adaptiveLabelDefault;
+            : (wcLabel ? null : this.rowColor(row, "valueSettings", "labelColor")) ?? adaptiveLabelDefault;
         const lblFontSize = valueSettings.labelFontSize.value > 0
             ? valueSettings.labelFontSize.value
             : Math.max((valFontSize || fontSize) - 2, 9);
@@ -2123,6 +2133,27 @@ export class Visual implements IVisual {
 
     /** Review 2 finding 5: the colour a conditional-formatting rule evaluated for THIS row (its category identity's
      *  objects, bound in parseData), or null when the row carries none. */
+    /** Desktop 2026-11-28 (Lyra, test-report-a0940f5b): Power BI Desktop saves a CONSTANT text-colour swatch under the
+     *  all-instances wildcard selector only, so metadata.objects carries nothing, authorSet() reads "untouched", and
+     *  every row arrives with the same per-instance colour, which the fx/rowColor path painted verbatim. #F5F5F5
+     *  values on forced Light vanished. A colour identical on every row is the author's constant ink, not a rule:
+     *  under a forced mode it takes the shared guard like a saved swatch. Automatic is unchanged. "" when the rows
+     *  differ, any row lacks the property, or the mode is Automatic. */
+    private wildcardConstantInk(objectName: string, propertyName: string, codex: ResolvedCodexTheme | null): string {
+        if (!codex || codex.mode === "auto" || this.allRows.length === 0) return "";
+        const key = objectName + "." + propertyName;
+        const hit = this.wildcardInkCache.get(key);
+        if (hit !== undefined) return hit;
+        let common = "";
+        for (const r of this.allRows) {
+            const c = this.rowColor(r, objectName, propertyName);
+            if (!c || (common && c.toLowerCase() !== common.toLowerCase())) { common = ""; break; }
+            common = c;
+        }
+        this.wildcardInkCache.set(key, common);
+        return common;
+    }
+
     private rowColor(row: BarRow, objectName: string, propertyName: string): string | null {
         const color = (row.objects?.[objectName]?.[propertyName] as powerbi.Fill | undefined)?.solid?.color;
         return typeof color === "string" && color ? color : null;
