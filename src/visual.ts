@@ -1,6 +1,7 @@
 "use strict";
 
 import powerbi from "powerbi-visuals-api";
+import { limitRows } from "./rowLimit";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 import "./../style/visual.less";
 
@@ -423,7 +424,9 @@ export class Visual implements IVisual {
                 return;
             }
 
-            const rows = this.parseData(dataView);
+            // 1180.2.4 Many Rows (src/rowLimit.ts): only the first rows in display order are drawn.
+            const limited = limitRows(this.parseData(dataView));
+            const rows = limited.rows;
             this.allRows = rows;
             this.wildcardInkCache.clear();
             if (rows.length === 0) {
@@ -557,6 +560,20 @@ export class Visual implements IVisual {
 
             for (const row of rows) {
                 rowsWrap.appendChild(this.renderRow(row, theme, hc, quantised));
+            }
+            // 1180.2.4 Many Rows: more rows were received than are drawn; say so after the last row (not a
+            // .progress-row, so the row fitting ignores it; spans every grid column).
+            if (limited.limited) {
+                const count = (v: number): string => v.toLocaleString(this.host?.locale || undefined);
+                const notice = document.createElement("div");
+                notice.className = "progress-row-limit-notice";
+                notice.style.gridColumn = "1 / -1";
+                notice.style.fontSize = "11px";
+                notice.style.padding = "6px 0 4px";
+                notice.style.color = hc.active ? hc.color : this.mutedOn(this.themeBaseHex);
+                notice.textContent = this.localizationManager.getDisplayName("Visual_RowLimit")
+                    .replace("{0}", count(rows.length)).replace("{1}", count(limited.total));
+                rowsWrap.appendChild(notice);
             }
             this.container.appendChild(rowsWrap);
 

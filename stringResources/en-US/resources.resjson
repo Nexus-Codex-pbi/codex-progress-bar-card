@@ -1,4 +1,5 @@
 {
+    "Visual_RowLimit": "Showing the first {0} of {1} rows.",
     "Visual_Short_Description": "Horizontal progress bars with zoned colour coding for tracking utilisation metrics.",
     "Visual_Long_Description": "Display category-level progress bars with configurable safe, warning, and danger colour zones. Supports list and grid layouts.",
     "Visual_EmptyState_Prefix": "Add ",
