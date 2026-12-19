@@ -11,6 +11,7 @@ import FormattingSettingsModel = formattingSettings.Model;
 import { BackgroundSettings } from "./shared/backgroundSettings";
 import { CodexThemeSettings } from "./shared/codexThemeSettings";
 import { BorderSettings } from "./shared/borderSettings";
+import { groupFromCard, PaneCard } from "./paneLayout";
 import { TitleSettings } from "./shared/titleSettings";
 import { LicenceSettings } from "./shared/licenceSettings";
 import { alignSlice, alignSelfFor, textAlignFor, makeFontControl } from "./shared/textFormatting";
@@ -466,12 +467,22 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     licence = new LicenceSettings();
     contentPadding = new ContentPaddingCard();
 
-    cards = [this.titleSettings, this.barSettingsCard, this.zoneSettingsCard, this.valueSettingsCard, this.axisSettingsCard, this.background,
-        this.contentPadding,
-        this.codexTheme,
-        this.cardSignature,
-        this.visualBorder,
-
-        this.licence
-    ];
+    // Grouped Format pane (#1184 standard, required for every submission from 2026-12-18): Appearance (Theme first) >
+    // Chart settings > Licence. Pane-only: paneLayout.ts pins every slice to the capabilities object it has always
+    // lived on, so saved reports bind exactly as on 1.0.0.20 (tests/pane_pairs.cjs).
+    appearanceCard = new PaneCard("appearance", "Appearance", [
+        groupFromCard(this.codexTheme, { name: "appearanceTheme", displayName: "Theme", displayNameKey: "appearanceTheme" }),
+        groupFromCard(this.titleSettings, { name: "appearanceTitle", displayNameKey: "appearanceTitle", toggle: this.titleSettings.showTitle }),
+        groupFromCard(this.background, { name: "appearanceBackground", displayNameKey: "appearanceBackground" }),
+        groupFromCard(this.visualBorder, { name: "appearanceBorder", displayNameKey: "appearanceBorder" }),
+        groupFromCard(this.cardSignature, { name: "appearanceCornerAccents", displayNameKey: "appearanceCornerAccents" }),
+        groupFromCard(this.contentPadding, { name: "appearancePadding" }),
+    ]);
+    chartSettingsCard = new PaneCard("chartSettings", "Chart settings", [
+        groupFromCard(this.barSettingsCard, { name: "chartBars", displayName: "Bars", displayNameKey: "chartBars" }),
+        groupFromCard(this.zoneSettingsCard, { name: "chartZones", displayName: "Zones", displayNameKey: "chartZones" }),
+        groupFromCard(this.valueSettingsCard, { name: "chartValues", displayName: "Values", displayNameKey: "chartValues" }),
+        groupFromCard(this.axisSettingsCard, { name: "chartAxisTitles", displayNameKey: "chartAxisTitles" }),
+    ]);
+    cards: formattingSettings.Cards[] = [this.appearanceCard, this.chartSettingsCard, this.licence];
 }

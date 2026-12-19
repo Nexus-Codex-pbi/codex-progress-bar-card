@@ -17,5 +17,16 @@
     "ContentPadding_Top": "Top",
     "ContentPadding_Right": "Right",
     "ContentPadding_Bottom": "Bottom",
-    "ContentPadding_Left": "Left"
+    "ContentPadding_Left": "Left",
+  "appearance": "Appearance",
+  "chartSettings": "Chart settings",
+  "appearanceTheme": "Theme",
+  "appearanceTitle": "Visual Title",
+  "appearanceBackground": "Background",
+  "appearanceBorder": "Border",
+  "appearanceCornerAccents": "Corner Accents",
+  "chartBars": "Bars",
+  "chartZones": "Zones",
+  "chartValues": "Values",
+  "chartAxisTitles": "Axis Titles"
 }

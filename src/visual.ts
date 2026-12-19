@@ -2,7 +2,7 @@
 
 import powerbi from "powerbi-visuals-api";
 import { limitRows } from "./rowLimit";
-import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
+import { PaneFormattingService } from "./paneLayout";
 import "./../style/visual.less";
 
 import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
@@ -118,7 +118,7 @@ export class Visual implements IVisual {
     private target: HTMLElement;
     private container: HTMLDivElement;
     private formattingSettings = new VisualFormattingSettingsModel();
-    private formattingSettingsService: FormattingSettingsService;
+    private formattingSettingsService: PaneFormattingService;
     private host: IVisualHost;
     private events: IVisualEventService;
     private localizationManager: ILocalizationManager;
@@ -224,7 +224,7 @@ export class Visual implements IVisual {
         this.localizationManager = options.host.createLocalizationManager();
         // The localisation manager resolves pane displayNameKeys (Content padding card);
         // cards without a key keep their literal displayName exactly as before.
-        this.formattingSettingsService = new FormattingSettingsService(this.localizationManager);
+        this.formattingSettingsService = new PaneFormattingService(this.localizationManager);
         this.selectionManager = options.host.createSelectionManager();
         this.tooltipService = options.host.tooltipService;
         this.colorPalette = options.host.colorPalette as ISandboxExtendedColorPalette;
